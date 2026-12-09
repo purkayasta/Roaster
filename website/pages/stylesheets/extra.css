@@ -1,0 +1,298 @@
+/* Roaster docs theme: colours and fonts match the editor app (src/Roaster.Editor/wwwroot/app.css). */
+
+:root,
+[data-md-color-scheme="default"] {
+  --roaster-blue: #1976d2;
+  --roaster-blue-soft: #e8f1fb;
+  --roaster-zinc: #18181b;
+  --roaster-zinc-2: #27272a;
+  --roaster-line: #e4e4e7;
+
+  --md-primary-fg-color: var(--roaster-zinc);
+  --md-primary-fg-color--light: var(--roaster-zinc-2);
+  --md-primary-fg-color--dark: #0f0f11;
+  --md-primary-bg-color: #fafafa;
+  --md-primary-bg-color--light: #a1a1aa;
+  --md-accent-fg-color: var(--roaster-blue);
+  --md-accent-fg-color--transparent: rgba(25, 118, 210, 0.1);
+  --md-typeset-a-color: var(--roaster-blue);
+
+  --md-default-fg-color: #18181b;
+  --md-default-fg-color--light: #52525b;
+  --md-default-fg-color--lighter: #a1a1aa;
+
+  /* mermaid */
+  --md-mermaid-font-family: "Geist", system-ui, sans-serif;
+  --md-mermaid-node-bg-color: #ffffff;
+  --md-mermaid-node-fg-color: var(--roaster-blue);
+  --md-mermaid-edge-color: #71717a;
+  --md-mermaid-label-bg-color: #ffffff;
+  --md-mermaid-label-fg-color: #3f3f46;
+  --md-mermaid-sequence-actor-bg-color: #ffffff;
+  --md-mermaid-sequence-actor-fg-color: #18181b;
+  --md-mermaid-sequence-actor-border-color: var(--roaster-blue);
+  --md-mermaid-sequence-actor-line-color: #a1a1aa;
+  --md-mermaid-sequence-message-fg-color: #3f3f46;
+  --md-mermaid-sequence-message-line-color: #71717a;
+  --md-mermaid-sequence-number-bg-color: var(--roaster-blue);
+  --md-mermaid-sequence-number-fg-color: #ffffff;
+  --md-mermaid-sequence-box-bg-color: var(--roaster-blue-soft);
+  --md-mermaid-sequence-loop-bg-color: var(--roaster-blue-soft);
+  --md-mermaid-sequence-loop-fg-color: #18181b;
+  --md-mermaid-sequence-loop-border-color: var(--roaster-blue);
+}
+
+[data-md-color-scheme="slate"] {
+  --roaster-blue: #64b5f6;
+  --roaster-blue-soft: rgba(25, 118, 210, 0.15);
+  --roaster-line: #27272a;
+
+  --md-hue: 240;
+  --md-default-bg-color: #0f0f11;
+  --md-default-fg-color: #e4e4e7;
+  --md-default-fg-color--light: #a1a1aa;
+  --md-default-fg-color--lighter: #71717a;
+  --md-default-fg-color--lightest: #27272a;
+  --md-primary-fg-color: var(--roaster-zinc);
+  --md-primary-bg-color: #fafafa;
+  --md-accent-fg-color: var(--roaster-blue);
+  --md-typeset-a-color: var(--roaster-blue);
+
+  --md-mermaid-node-bg-color: #18181b;
+  --md-mermaid-label-bg-color: #18181b;
+  --md-mermaid-label-fg-color: #d4d4d8;
+  --md-mermaid-edge-color: #a1a1aa;
+  --md-mermaid-sequence-actor-bg-color: #18181b;
+  --md-mermaid-sequence-actor-fg-color: #e4e4e7;
+  --md-mermaid-sequence-actor-line-color: #52525b;
+  --md-mermaid-sequence-message-fg-color: #d4d4d8;
+  --md-mermaid-sequence-message-line-color: #a1a1aa;
+  --md-mermaid-sequence-number-fg-color: #0f0f11;
+  --md-mermaid-sequence-loop-fg-color: #e4e4e7;
+}
+
+/* ---------- header and tabs: one zinc bar, like the app's app bar ---------- */
+
+.md-header,
+.md-tabs {
+  background-color: var(--roaster-zinc);
+}
+.md-header {
+  box-shadow: none;
+  border-bottom: 1px solid var(--roaster-zinc-2);
+}
+.md-tabs {
+  border-bottom: 1px solid var(--roaster-zinc-2);
+}
+.md-tabs__link {
+  font-size: 0.7rem;
+  opacity: 1;
+  color: #a1a1aa;
+}
+.md-tabs__item--active .md-tabs__link,
+.md-tabs__link:hover {
+  color: #ffffff;
+}
+.md-header__button.md-logo .md-icon,
+.md-header__button.md-logo svg {
+  fill: #f97316;
+}
+.md-search__form {
+  background-color: var(--roaster-zinc-2);
+  border-radius: 6px;
+}
+
+/* ---------- typography ---------- */
+
+.md-typeset {
+  font-size: 0.78rem;
+  line-height: 1.7;
+}
+.md-typeset h1 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--md-default-fg-color);
+}
+.md-typeset h2 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin-top: 2.4em;
+  padding-top: 1.2em;
+  border-top: 1px solid var(--roaster-line);
+}
+.md-typeset h3 {
+  font-weight: 600;
+}
+.md-typeset hr {
+  display: none; /* h2 already draws the divider */
+}
+.md-typeset :not(pre) > code {
+  border: 1px solid var(--roaster-line);
+  border-radius: 4px;
+  padding: 0 0.3em;
+}
+
+/* tables: quiet, no zebra, no box */
+.md-typeset table:not([class]) {
+  border: none;
+  font-size: 0.72rem;
+  box-shadow: none;
+}
+.md-typeset table:not([class]) th {
+  background: transparent;
+  color: var(--md-default-fg-color--light);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-size: 0.62rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--roaster-line);
+}
+.md-typeset table:not([class]) td {
+  border-top: 1px solid var(--roaster-line);
+}
+.md-typeset table:not([class]) tr:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
+/* notes: "> **Good to know** ..." */
+.md-typeset blockquote {
+  border-left: 3px solid var(--roaster-blue);
+  background: var(--roaster-blue-soft);
+  color: var(--md-default-fg-color);
+  border-radius: 6px;
+  padding: 0.6em 1em;
+}
+
+/* ---------- code blocks: look like an editor window ---------- */
+
+:root,
+[data-md-color-scheme="slate"] {
+  --md-code-bg-color: #18181b;
+  --md-code-fg-color: #e4e4e7;
+  --md-code-hl-color: #64b5f6;
+  --md-code-hl-color--light: rgba(25, 118, 210, 0.22);
+  --md-code-hl-keyword-color: #c084fc;
+  --md-code-hl-string-color: #86efac;
+  --md-code-hl-number-color: #fbbf24;
+  --md-code-hl-name-color: #e4e4e7;
+  --md-code-hl-function-color: #7dd3fc;
+  --md-code-hl-constant-color: #fbbf24;
+  --md-code-hl-special-color: #f472b6;
+  --md-code-hl-operator-color: #a1a1aa;
+  --md-code-hl-punctuation-color: #a1a1aa;
+  --md-code-hl-comment-color: #71717a;
+  --md-code-hl-generic-color: #a1a1aa;
+  --md-code-hl-variable-color: #e4e4e7;
+}
+/* inline code keeps the page colours */
+.md-typeset :not(pre) > code {
+  background-color: var(--md-default-fg-color--lightest);
+  color: var(--md-default-fg-color);
+}
+[data-md-color-scheme="default"] .md-typeset :not(pre) > code {
+  background-color: #f4f4f5;
+}
+
+.md-typeset .highlight {
+  border: 1px solid var(--roaster-zinc-2);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.md-typeset .highlight pre,
+.md-typeset .highlighttable {
+  margin: 0;
+}
+.md-typeset .highlight code {
+  font-size: 0.72rem;
+  line-height: 1.7;
+}
+
+/* title bar: three dots + file name as the active tab */
+.md-typeset .highlight span.filename {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  margin: 0;
+  padding: 0 0 0 4.2em;
+  min-height: 2.4em;
+  background-color: var(--roaster-zinc-2);
+  border: none;
+  border-radius: 0;
+  font-family: var(--md-code-font-family);
+  font-size: 0.64rem;
+  font-weight: 400;
+  color: #e4e4e7;
+  position: relative;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.md-typeset .highlight span.filename::before {
+  content: "";
+  position: absolute;
+  left: 1em;
+  top: 50%;
+  width: 3.2em;
+  height: 0.7em;
+  transform: translateY(-50%);
+  background:
+    radial-gradient(circle at 0.35em 50%, #ff5f57 0.33em, transparent 0.36em),
+    radial-gradient(circle at 1.4em 50%, #febc2e 0.33em, transparent 0.36em),
+    radial-gradient(circle at 2.45em 50%, #28c840 0.33em, transparent 0.36em);
+  -webkit-mask: none;
+  mask: none;
+}
+.md-typeset .highlight span.filename::after {
+  display: none;
+}
+.md-typeset .highlight span.filename {
+  /* the tab itself */
+  background-image: linear-gradient(var(--roaster-zinc), var(--roaster-zinc));
+  background-repeat: no-repeat;
+  background-size: 0 0;
+}
+.md-typeset .highlight span.filename + pre,
+.md-typeset .highlight span.filename + .highlighttable {
+  border-top: 2px solid var(--roaster-blue);
+}
+
+/* line numbers */
+.md-typeset .highlighttable .linenos,
+.md-typeset .highlight .linenodiv pre {
+  background-color: var(--md-code-bg-color);
+  color: #52525b;
+  border-right: none;
+  box-shadow: none;
+}
+.md-typeset .highlighttable .linenodiv {
+  box-shadow: none;
+  background: transparent;
+}
+.md-typeset .highlight [data-linenos]::before {
+  background-color: var(--md-code-bg-color);
+  color: #52525b;
+  box-shadow: none;
+}
+
+/* highlighted lines */
+.md-typeset .highlight .hll {
+  background-color: rgba(25, 118, 210, 0.22);
+  box-shadow: inset 3px 0 0 var(--roaster-blue);
+}
+
+/* "View on GitHub" link right under a code block */
+.md-typeset .highlight + p > a:only-child {
+  font-size: 0.68rem;
+}
+.md-typeset .highlight + p:has(> a:only-child) {
+  margin-top: -0.6em;
+  text-align: right;
+}
+
+/* single-page tabs leave the left sidebar empty; give the room to the content */
+@media screen and (min-width: 76.25em) {
+  .md-sidebar--primary {
+    display: none;
+  }
+}

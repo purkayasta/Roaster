@@ -72,3 +72,5 @@ wwwroot/css/app.css.map
 # Docs site build output
 website/_site/
 .venv/
+
+.superpowers/

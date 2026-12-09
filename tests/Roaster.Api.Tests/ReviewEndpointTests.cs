@@ -135,7 +135,7 @@ public sealed class ReviewEndpointTests(ApiFactory factory) : IClassFixture<ApiF
         db.Reviews.Add(review);
         await db.SaveChangesAsync();
 
-        var thread = new CommentThread { ReviewId = review.Id, LineNumber = 5, CreatedAt = DateTime.UtcNow };
+        var thread = new CommentThread { ReviewId = review.Id, FileName = "main.cs", LineNumber = 5, CreatedAt = DateTime.UtcNow };
         db.CommentThreads.Add(thread);
         await db.SaveChangesAsync();
 
@@ -143,5 +143,47 @@ public sealed class ReviewEndpointTests(ApiFactory factory) : IClassFixture<ApiF
             .Content.ReadFromJsonAsync<ReviewDto>();
 
         dto!.Comments[0].ThreadId.Should().Be(thread.Id);
+    }
+
+    [Fact]
+    public async Task GetReview_FailedSubmission_Returns409()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RoasterDbContext>();
+        var sub = await SeedSubmission(db, SubmissionStatus.Failed);
+
+        var resp = await Client.GetAsync($"/api/submissions/{sub.Id}/review");
+        resp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task Threads_OnSameLineInDifferentFiles_StaySeparate()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RoasterDbContext>();
+        var sub = await SeedSubmission(db, SubmissionStatus.Completed);
+        var review = new Review
+        {
+            SubmissionId = sub.Id,
+            Comments =
+            [
+                new ReviewLineComment { FileName = "a.cs", LineNumber = 10, Comment = "a", Severity = ReviewSeverity.Gentle },
+                new ReviewLineComment { FileName = "b.cs", LineNumber = 10, Comment = "b", Severity = ReviewSeverity.Gentle }
+            ],
+            CreatedAt = DateTime.UtcNow
+        };
+        db.Reviews.Add(review);
+        await db.SaveChangesAsync();
+        var line = $"/api/submissions/{sub.Id}/reviews/{review.Id}/lines/10";
+
+        (await Client.PostAsJsonAsync($"{line}/threads?fileName=a.cs", new { Content = "why?" })).StatusCode.Should().Be(HttpStatusCode.Accepted);
+        (await Client.PatchAsync($"{line}/resolve?fileName=b.cs", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var dto = await Client.GetFromJsonAsync<ReviewDto>($"/api/submissions/{sub.Id}/review");
+        var a = dto!.Comments.Single(c => c.FileName == "a.cs");
+        var b = dto.Comments.Single(c => c.FileName == "b.cs");
+        a.ThreadId.Should().NotBe(b.ThreadId);
+        a.IsResolved.Should().BeFalse();
+        b.IsResolved.Should().BeTrue();
     }
 }

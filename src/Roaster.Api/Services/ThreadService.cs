@@ -10,7 +10,7 @@ namespace Roaster.Api.Services;
 
 public sealed class ThreadService(RoasterDbContext db, IPublishEndpoint publisher, ILogger<ThreadService> logger)
 {
-    public async Task<ServiceResult<ThreadCreatedDto>> AddReplyAsync(long submissionId, long reviewId, int lineNumber, ReplyRequest req, CancellationToken ct)
+    public async Task<ServiceResult<ThreadCreatedDto>> AddReplyAsync(long submissionId, long reviewId, int lineNumber, string fileName, ReplyRequest req, CancellationToken ct)
     {
         var correlationId = await db.Submissions
             .Where(s => s.Id == submissionId)
@@ -25,11 +25,11 @@ public sealed class ThreadService(RoasterDbContext db, IPublishEndpoint publishe
 
         if (review is null) return ServiceResult<ThreadCreatedDto>.NotFound();
 
-        if (!review.Comments.Any(c => c.LineNumber == lineNumber))
+        if (!review.Comments.Any(c => c.FileName == fileName && c.LineNumber == lineNumber))
             return ServiceResult<ThreadCreatedDto>.BadRequest("Line number does not exist in review comments.");
 
-        var thread = review.Threads.FirstOrDefault(t => t.LineNumber == lineNumber)
-            ?? new CommentThread { ReviewId = reviewId, LineNumber = lineNumber, CreatedAt = DateTime.UtcNow };
+        var thread = review.Threads.FirstOrDefault(t => t.FileName == fileName && t.LineNumber == lineNumber)
+            ?? new CommentThread { ReviewId = reviewId, FileName = fileName, LineNumber = lineNumber, CreatedAt = DateTime.UtcNow };
 
         if (thread.Id == 0)
         {
@@ -72,7 +72,7 @@ public sealed class ThreadService(RoasterDbContext db, IPublishEndpoint publishe
         return ServiceResult<List<ThreadReplyDto>>.Ok(replies);
     }
 
-    public async Task<ServiceResult> ResolveAsync(long submissionId, long reviewId, int lineNumber, CancellationToken ct)
+    public async Task<ServiceResult> ResolveAsync(long submissionId, long reviewId, int lineNumber, string fileName, CancellationToken ct)
     {
         var review = await db.Reviews
             .Include(r => r.Threads)
@@ -80,13 +80,13 @@ public sealed class ThreadService(RoasterDbContext db, IPublishEndpoint publishe
 
         if (review is null) return ServiceResult.NotFound();
 
-        if (!review.Comments.Any(c => c.LineNumber == lineNumber))
+        if (!review.Comments.Any(c => c.FileName == fileName && c.LineNumber == lineNumber))
             return ServiceResult.NotFound();
 
-        var thread = review.Threads.FirstOrDefault(t => t.LineNumber == lineNumber);
+        var thread = review.Threads.FirstOrDefault(t => t.FileName == fileName && t.LineNumber == lineNumber);
         if (thread is null)
         {
-            thread = new CommentThread { ReviewId = reviewId, LineNumber = lineNumber, CreatedAt = DateTime.UtcNow, Status = ThreadStatus.Resolved };
+            thread = new CommentThread { ReviewId = reviewId, FileName = fileName, LineNumber = lineNumber, CreatedAt = DateTime.UtcNow, Status = ThreadStatus.Resolved };
             db.CommentThreads.Add(thread);
         }
         else

@@ -64,7 +64,7 @@ All Docker images use alpine variants for minimal size. Ollama model is configur
 
 **Request lifecycle:** Browser → `POST /api/sessions` (create session) → `POST /api/submissions` (submit code, tied to session) → RabbitMQ `code-submitted` queue → `CodeSubmittedConsumer` (fans out to three specialized reviewer agents — Security, Bug, Syntax — via Semantic Kernel + Ollama) → saves merged `Review` + `ReviewMetrics` → browser polls `GET /api/submissions/{id}/review` until 200.
 
-**Thread replies:** User posts to `/api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/threads` → `UserThreadReplyConsumer` builds chat history → AI reply saved → `GET /api/threads/{threadId}/replies` returns conversation.
+**Thread replies:** User posts to `/api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/threads?fileName=…` → `UserThreadReplyConsumer` builds chat history → AI reply saved → `GET /api/threads/{threadId}/replies` returns conversation.
 
 **Multi-agent review.** `AiReviewService.ReviewCodeAsync` runs three specialized agents **sequentially** — Security, Bug, Syntax — each behind the `IReviewAgent` seam (today `ChatReviewAgent` over Semantic Kernel; the seam keeps a future move to Microsoft Agent Framework a one-file swap). Every agent gets all files in one message; when >1 file is submitted, a manifest primes cross-file reasoning. Comments are tagged with their agent (`[Security] …`), concatenated into one `ReviewerResult`, and de-duped downstream by `CodeReviewService`'s group-by `(file, line)`. A review fails only if **all three** agents fail to parse. All prompts carry a roasting tone (embedded `Prompts/*.txt`).
 
@@ -80,7 +80,7 @@ All Docker images use alpine variants for minimal size. Ollama model is configur
 
 **Retry:** `CodeSubmittedConsumer` — exponential (3 attempts, 10 s–120 s). `UserThreadReplyConsumer` — fixed [3 s, 10 s, 30 s].
 
-**Frontend:** Dashboard (`/`) lists sessions via `SessionView` (`MudDataGrid`). "New" button opens `NewSessionDialog`, calls `POST /api/sessions`, navigates to `/session/{id}`. All action handlers (new/edit/delete) live in `Index.razor`; child components emit `EventCallback<Guid>` only. `Session.razor` loads session detail and renders the Monaco editor (`Code.razor`) with language + theme dropdowns. Custom themes (e.g. Nord Dark) are JSON `EmbeddedResource` files registered by `ThemeFactory` once per app session.
+**Frontend:** Dashboard (`/`) lists sessions via `SessionView` (`MudDataGrid`). "New" button opens `NewSessionDialog`, calls `POST /api/sessions`, navigates to `/session/{id}`. All action handlers (new/edit/delete) live in `Index.razor`; child components emit `EventCallback<Guid>` only. `Session.razor` loads session detail and renders the Monaco editor (`Code.razor`, with file tabs for multi-file sessions) with language + theme dropdowns. Custom themes (e.g. Nord Dark) are JSON `EmbeddedResource` files registered by `ThemeFactory` once per app session.
 
 **Frontend services:** `SessionService`, `SubmissionService`, and `ReviewService` are typed `HttpClient` clients registered in `Program.cs`. `ReviewService` also handles thread replies and resolve.
 

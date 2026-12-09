@@ -19,7 +19,8 @@ public sealed partial class SubmissionService(RoasterDbContext db, IPublishEndpo
         if (session is null) return ServiceResult<SubmissionDto>.NotFound($"Session {req.SessionId} not found.");
 
         var inFlight = await db.Submissions
-            .AnyAsync(s => s.SessionId == req.SessionId && s.Status == SubmissionStatus.Processing, ct);
+            .AnyAsync(s => s.SessionId == req.SessionId
+                && (s.Status == SubmissionStatus.Submitted || s.Status == SubmissionStatus.Processing), ct);
         if (inFlight) return ServiceResult<SubmissionDto>.Conflict("A review is currently in progress. Please wait before submitting again.");
 
         var files = req.Files
@@ -54,7 +55,21 @@ public sealed partial class SubmissionService(RoasterDbContext db, IPublishEndpo
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
 
-        await publisher.Publish(new SubmissionCreatedEvent(submission.Id, session.Id, DateTime.UtcNow), ct);
+        try
+        {
+            // Publish waits for as long as the broker is down, so give up after a while.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await publisher.Publish(new SubmissionCreatedEvent(submission.Id, session.Id, DateTime.UtcNow), timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not queue submission {Id}", submission.Id);
+            // Left as Submitted it would block the session forever.
+            submission.Status = SubmissionStatus.Failed;
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
         logger.LogInformation("Submission {Id} created for session {SessionId} with {FileCount} file(s)",
             submission.Id, req.SessionId, submission.Payloads.Count);
 

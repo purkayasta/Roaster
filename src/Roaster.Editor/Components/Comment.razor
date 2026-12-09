@@ -130,7 +130,7 @@
 
         await RunLogException(async () =>
         {
-            var result = await ReviewService.PostReplyAsync(SubmissionId, ReviewId, CommentData.LineNumber, text);
+            var result = await ReviewService.PostReplyAsync(SubmissionId, ReviewId, CommentData.LineNumber, CommentData.StoredFileName, text);
             if (!result.IsSuccess)
             {
                 _replyText = text;
@@ -157,9 +157,10 @@
     private async Task PollForAiReplyAsync(long threadId)
     {
         _aiPollCts?.Cancel();
-        _aiPollCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        _aiPollCts = new CancellationTokenSource();
         var ct = _aiPollCts.Token;
         var countAfterUserReply = _replies.Count;
+        var deadline = DateTime.UtcNow.AddMinutes(5);
 
         _waitingForAi = true;
 
@@ -176,6 +177,11 @@
                     StateHasChanged();
                     return;
                 }
+                if (DateTime.UtcNow > deadline)
+                {
+                    Snackbar.Add("The AI has not replied yet. Reload the page later to see its answer.", Severity.Warning);
+                    return;
+                }
             }
         }
         catch (OperationCanceledException) { }
@@ -190,7 +196,7 @@
     {
         await RunLogException(async () =>
         {
-            var result = await ReviewService.ResolveAsync(SubmissionId, ReviewId, CommentData.LineNumber);
+            var result = await ReviewService.ResolveAsync(SubmissionId, ReviewId, CommentData.LineNumber, CommentData.StoredFileName);
             if (result.IsSuccess)
             {
                 _isResolved = true;

@@ -21,7 +21,7 @@ src/Roaster.Editor/
 │   ├── Events.razor             # "/events" — audit event log with JSON metadata viewer
 │   └── NotFound.razor           # Catch-all 404 page
 ├── Components/
-│   ├── Code.razor               # Monaco editor: language/theme dropdowns, submit, overlay review comments
+│   ├── Code.razor               # Monaco editor: file tabs (multi-file), language/theme dropdowns, submit, review comments
 │   ├── Comment.razor            # Inline review comment: severity badge, collapse/expand, reply thread
 │   ├── JsonViewer.razor         # Reusable JSON tree viewer (parses + color-codes arbitrary JSON strings)
 │   └── SessionView.razor        # MudDataGrid of sessions with edit/delete action buttons
@@ -108,8 +108,8 @@ Monaco editor wrapper. Implements `IAsyncDisposable`.
 Parameters:
 - `SessionId (Guid)` — required for submit
 - `SubmissionId (long?)` — if set, tries to load an existing review on init
-- `Content (string?)` — pre-fills editor (falls back to `CodeUtils.DefaultBoilerplate`)
-- `Language (string?)` — pre-selects language dropdown (falls back to `"csharp"`)
+- `Payloads (List<PayloadResponse>)` — files to pre-fill the editor with
+- `ShowTabs (bool)` — shows the file tab bar (multi-file sessions)
 
 **Review flow:**
 1. User clicks **Review** → `SubmissionService.SubmitAsync` → stores `_submissionId`, starts polling.
@@ -129,7 +129,7 @@ Parameters (`EditorRequired`): `SubmissionId (long)`, `ReviewId (long)`, `Commen
 
 - Max width: `580px`.
 - Header shows: severity chip, line number, a green **Resolve** button (visible only when a thread exists and is not yet resolved), and a collapse/expand chevron.
-- Resolving calls `ReviewService.ResolveAsync(threadId)` → `PATCH /api/threads/{id}/resolve`. On success, the Resolve button is replaced by a green "Resolved" chip — no page reload needed.
+- Resolving calls `ReviewService.ResolveAsync` → `PATCH .../lines/{lineNumber}/resolve?fileName=`. On success, the Resolve button is replaced by a green "Resolved" chip — no page reload needed.
 - Collapse toggle uses `_pendingResize` + `OnAfterRenderAsync` pattern: `ToggleCollapse()` sets `_pendingResize = true` synchronously; `OnAfterRenderAsync` fires `OnZoneResize` only after Blazor has re-rendered the DOM so `scrollHeight` reflects the new state.
 - On init: reads `CommentData.IsResolved` into `_isResolved`; if `CommentData.ThreadId` is set, loads existing replies via `ReviewService.GetRepliesAsync`.
 - **Send:** posts reply via `ReviewService.AddReplyAsync`, captures returned `threadId` so subsequent replies reload correctly even when the thread was just created.
@@ -180,16 +180,16 @@ GetReviewAsync(submissionId, ct)
   → GET /api/submissions/{id}/review
   → ApiResponse<ReviewResponse>   (200 = ready, 204 = not ready, 404 = not found)
 
-PostReplyAsync(submissionId, reviewId, lineNumber, content, ct)
-  → POST /api/submissions/{submissionId}/reviews/{reviewId}/lines/{lineNumber}/threads
+PostReplyAsync(submissionId, reviewId, lineNumber, fileName, content, ct)
+  → POST /api/submissions/{submissionId}/reviews/{reviewId}/lines/{lineNumber}/threads?fileName=
   → ApiResponse<ThreadCreatedResponse>   { ThreadId, ReplyId }
 
 GetRepliesAsync(threadId, ct)
   → GET /api/threads/{threadId}/replies
   → ApiResponse<List<ThreadReplyResponse>>
 
-ResolveAsync(threadId, ct)
-  → PATCH /api/threads/{threadId}/resolve
+ResolveAsync(submissionId, reviewId, lineNumber, fileName, ct)
+  → PATCH /api/submissions/{submissionId}/reviews/{reviewId}/lines/{lineNumber}/resolve?fileName=
   → ApiResponse<object?>   (204 on success)
 ```
 

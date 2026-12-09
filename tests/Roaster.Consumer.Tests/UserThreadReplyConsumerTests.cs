@@ -63,7 +63,7 @@ public sealed class ReplyProcessorTests : IDisposable
         _db.Reviews.Add(review);
         await _db.SaveChangesAsync();
 
-        var thread = new CommentThread { ReviewId = review.Id, LineNumber = 5, CreatedAt = DateTime.UtcNow };
+        var thread = new CommentThread { ReviewId = review.Id, FileName = "main.cs", LineNumber = 5, CreatedAt = DateTime.UtcNow };
         _db.CommentThreads.Add(thread);
         await _db.SaveChangesAsync();
 

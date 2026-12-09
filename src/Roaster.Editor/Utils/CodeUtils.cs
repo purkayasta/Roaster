@@ -8,7 +8,6 @@ using BlazorMonaco.Editor;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
-using Roaster.Editor.Models;
 using EditorGlobal = BlazorMonaco.Editor.Global;
 
 namespace Roaster.Editor.Utils;
@@ -34,11 +33,10 @@ public static class CodeUtils
     public static IEnumerable<(string Key, string Label)> Themes =>
         [.. BuiltInThemes, .. ThemeFactory.CustomThemes];
 
-    public static StandaloneEditorConstructionOptions BuildEditorOptions(string language, string theme, string initialValue = "") => new()
+    public static StandaloneEditorConstructionOptions BuildEditorOptions(string language, string theme) => new()
     {
         AutomaticLayout = true,
         Language = language,
-        Value = initialValue,
         Theme = theme,
         WordWrap = "on",
         ScrollBeyondLastLine = false,
@@ -48,12 +46,6 @@ public static class CodeUtils
         GlyphMargin = true,
         FontFamily = "'Geist Mono', 'Cascadia Code', 'Fira Code', monospace",
     };
-
-    public static async Task SetLanguageAsync(IJSRuntime js, StandaloneCodeEditor editor, string language)
-    {
-        var model = await editor.GetModel();
-        await EditorGlobal.SetModelLanguage(js, model, language);
-    }
 
     public static Task SetThemeAsync(IJSRuntime js, string theme) =>
         EditorGlobal.SetTheme(js, theme);
@@ -108,15 +100,6 @@ public static class CodeUtils
     }
 
     // --- Decoration / layout interop ---
-
-    public static Task<string[]> AddReviewDecorationsAsync(IJSRuntime js, IEnumerable<ReviewCommentResponse> comments)
-    {
-        var args = comments.Select(c => new { lineNumber = c.LineNumber, severity = c.Severity }).ToArray();
-        return js.InvokeAsync<string[]>("RoasterReview.addDecorations", EditorId, args).AsTask();
-    }
-
-    public static Task ClearDecorationsAsync(IJSRuntime js, string[] decorationIds) =>
-        js.InvokeVoidAsync("RoasterReview.clearDecorations", EditorId, decorationIds).AsTask();
 
     public static Task AttachSplitterAsync(IJSRuntime js, ElementReference handle, ElementReference panel) =>
         js.InvokeVoidAsync("RoasterSplit.attach", handle, panel, 320, 720).AsTask();

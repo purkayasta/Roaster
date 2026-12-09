@@ -58,13 +58,13 @@ RabbitMQ: code-submitted queue (PrefetchCount=1, ConcurrentMessageLimit=1)
   → Saves Review (Summary + Comments JSONB) + ReviewMetrics + Event(ReviewCompleted)
   → Status: Processing → Completed
   → Publishes ReviewCompletedEvent
-  → On failure: Status → Failed, logs Event(Failed), rethrows (triggers MassTransit retry)
+  → On exception: logs Event(Failed), rethrows (triggers MassTransit retry); Status → Failed on the last attempt
 
 GET /api/submissions/{id}/review
-  → Returns 204 while Status ≠ Completed; 200 with ReviewDto when done
+  → Returns 204 while not finished; 200 with ReviewDto when done; 409 if the review failed
   → Frontend polls this endpoint
 
-POST /api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/threads
+POST /api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/threads?fileName=
   → Creates CommentThread + ThreadReply (IsAiReply=false)
   → Logs Event(UserReplied)
   → Publishes ReplyEvent
@@ -78,9 +78,9 @@ RabbitMQ: user-thread-reply queue
 GET /api/threads/{threadId}/replies
   → Returns ordered conversation (user/AI alternating)
 
-PATCH /api/threads/{threadId}/resolve
+PATCH /api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/resolve?fileName=
   → Sets CommentThread.Status = Resolved (smallint 20)
-  → 204 No Content; 404 if thread not found
+  → 204 No Content; 404 if there is no comment on that file and line
 ```
 
 ---
@@ -95,9 +95,9 @@ PATCH /api/threads/{threadId}/resolve
 | DELETE | `/api/sessions/{id}` | 204 | Soft delete (sets IsActive=false) |
 | POST | `/api/submissions` | 202 `SubmissionDto` | Submit/resubmit code |
 | GET | `/api/submissions/{id}` | 200 `SubmissionDto` | Single submission |
-| GET | `/api/submissions/{id}/review` | 204 / 200 `ReviewDto` | Poll until completed |
-| POST | `/api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/threads` | 202 `ThreadCreatedDto` | User reply — creates thread if needed |
-| PATCH | `/api/threads/{threadId}/resolve` | 204 | Mark thread as resolved |
+| GET | `/api/submissions/{id}/review` | 204 / 200 `ReviewDto` / 409 | Poll until completed; 409 = review failed |
+| POST | `/api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/threads?fileName=` | 202 `ThreadCreatedDto` | User reply — creates thread if needed |
+| PATCH | `/api/submissions/{subId}/reviews/{revId}/lines/{lineNum}/resolve?fileName=` | 204 | Mark thread as resolved |
 | GET | `/api/threads/{threadId}/replies` | 200 `ThreadReplyDto[]` | Conversation |
 | GET | `/health` | 200 / 503 | Postgres + RabbitMQ health |
 
@@ -114,7 +114,7 @@ OpenAPI/Scalar UI: `/scalar/v1` (development only).
 | `Session` | UUID | `Name varchar(255)`, `CreatedAt`, `IsActive bool` | Soft delete via `IsActive`; one session → one submission |
 | `Submission` | bigserial | `SessionId UUID (unique FK)`, `Payload JSONB`, `Status smallint` | Unique on SessionId |
 | `Review` | bigserial | `SubmissionId FK`, `Summary text`, `Comments JSONB` | Created by consumer |
-| `CommentThread` | bigserial | `ReviewId FK`, `LineNumber int`, `Status smallint` | Unique (ReviewId, LineNumber); default Status=Unresolved |
+| `CommentThread` | bigserial | `ReviewId FK`, `FileName text`, `LineNumber int`, `Status smallint` | Unique (ReviewId, FileName, LineNumber); default Status=Unresolved |
 | `ThreadReply` | bigserial | `ThreadId FK`, `Content text`, `IsAiReply bool` | User and AI messages |
 | `Event` | bigserial | `SubmissionId FK`, `SessionId UUID`, `EventType smallint`, `CorrelationId UUID`, `Metadata JSONB` | Audit log |
 | `ReviewMetrics` | bigserial | `SubmissionId FK`, `ModelId varchar(100)`, timing/count ints | Performance data |

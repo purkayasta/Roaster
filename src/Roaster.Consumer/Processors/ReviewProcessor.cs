@@ -12,6 +12,8 @@ namespace Roaster.Consumer.Processors;
 
 public sealed class ReviewProcessor(CodeReviewService service) : IConsumer<SubmissionCreatedEvent>
 {
+    public const int RetryLimit = 3;
+
     public async Task Consume(ConsumeContext<SubmissionCreatedEvent> context)
     {
         var msg = context.Message;
@@ -19,7 +21,7 @@ public sealed class ReviewProcessor(CodeReviewService service) : IConsumer<Submi
         using (SerilogContext.PushProperty("CorrelationId", msg.CorrelationId))
         using (SerilogContext.PushProperty("SubmissionId", msg.SubmissionId))
         {
-            await service.ProcessAsync(msg, context.CancellationToken);
+            await service.ProcessAsync(msg, context.GetRetryAttempt() >= RetryLimit, context.CancellationToken);
         }
     }
 }

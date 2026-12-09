@@ -1,85 +1,134 @@
-# Roaster
-# Roaster
+<div align="center">
 
-Roaster is an AI-powered code review tool that gives you brutally honest, inline feedback directly inside a Monaco editor. Paste your code, hit **Roast Me**, and the AI drops sarcastic comments right on the lines that deserve it.
+# 🔥 Roaster 🔥
 
----
+### Your code, lightly toasted. Or burnt. Depends on your code.
 
-## How it works
+An AI code reviewer that runs **on your own machine** and leaves brutally honest comments right on the guilty lines.
 
-1. You submit code from the browser
-2. The API saves it and publishes an event to RabbitMQ
-3. The Consumer picks up the event and sends the code to a local Ollama LLM
-4. The AI reviews the code and saves line-by-line comments
-5. The frontend polls until the review is ready and renders the comments inline in the editor
-6. You can reply to any comment — the AI responds in a threaded conversation
+[🚀 Quick start](#-quick-start) · [🏗️ System design](Documentations/SYSTEM-DESIGN.md) · [🔌 API reference](Documentations/API.md)
+
+</div>
 
 ---
 
-## Stack
+## 🍳 What happens to your code
 
-| Layer | Technology |
-|---|---|
-| Frontend | Blazor WebAssembly (.NET 11), Monaco Editor, MudBlazor |
-| API | ASP.NET Core Minimal API (.NET 11) |
-| Worker | .NET Worker Service with MassTransit |
-| AI | Ollama (local LLM, runs natively on your machine) |
-| Broker | RabbitMQ |
-| Database | PostgreSQL with EF Core (JSONB for code payload and review comments) |
-| Migrations | DbUp (plain SQL scripts, runs as a one-shot init container) |
-
----
-
-## Project structure
-
-```
-src/
-  Roaster.Api          — HTTP endpoints, validation, event publishing
-  Roaster.Consumer     — RabbitMQ consumer, orchestrates AI review flow
-  Roaster.Reviewer     — Multi-agent reviewer (Security/Bug/Syntax) on Microsoft.Extensions.AI + OllamaSharp
-  Roaster.Data         — EF Core DbContext and entity configs
-  Roaster.Contracts    — Shared events and DTOs
-  Roaster.Migration    — DbUp console app, runs SQL scripts on startup
-  Roaster.Editor       — Blazor WASM frontend
-tests/
-  Roaster.Api.Tests
-  Roaster.Consumer.Tests
-  Roaster.Reviewer.Tests
-  Roaster.Data.Tests
-docker/
-  Dockerfile.api
-  Dockerfile.consumer
-  Dockerfile.migration
-  Dockerfile.frontend
-  nginx.conf
-docker-compose.yml
+```mermaid
+flowchart LR
+    A([📋 Paste code]) --> B([🔥 Roast Me])
+    B --> C{{🤖 Three AI critics}}
+    C --> D[🔒 Security]
+    C --> E[🐛 Bug]
+    C --> F[✨ Syntax]
+    D & E & F --> G([💬 Comments on your lines])
+    G --> H([🥊 Argue back])
+    H --> G
 ```
 
+## 🌡️ Roast levels
+
+| Level | What it means |
+|:---:|---|
+| 🍞 **Gentle** | A small thing. You'll live. |
+| 🌶️ **Medium** | A real problem. Fix it. |
+| 💀 **Brutal** | Drop everything. |
+
+## 📚 Documentation
+
+| | Document | Read it when you want to know... |
+|:---:|---|---|
+| 🏗️ | **[System design](Documentations/SYSTEM-DESIGN.md)** | How the parts work and talk to each other |
+| 🔌 | **[API reference](Documentations/API.md)** | What every endpoint does, with examples |
+
 ---
 
-## Getting started
+## 🚀 Quick start
 
-See [Documentations/RUNNING.md](Documentations/RUNNING.md) for the full step-by-step setup guide.
-
-The short version:
+**You need:** 🐳 Docker and 🦙 [Ollama](https://ollama.com/) (installed on your machine, not in Docker).
 
 ```bash
-# 1. Start Ollama natively (runs outside Docker on Mac)
+# 1. Start Ollama and download the model (one time, about 4.7 GB)
 ollama serve
-ollama pull qwen2.5-coder:7b
+ollama pull qwen2.5-coder:7b-instruct-q4_K_M
 
-# 2. Build and start everything
-make up
+# 2. In another terminal, start everything
+make up          # or `make up a=1` to watch the logs
 ```
 
-Then open http://localhost:5094.
+Open 👉 **http://localhost:5094**, create a session, paste code, press **Roast Me**.
+
+Stop with `make down`.
+
+| 🔗 Service | Address |
+|---|---|
+| 🖥️ App | http://localhost:5094 |
+| 🔌 API | http://localhost:8080 |
+| 📖 API playground | http://localhost:8080/scalar/v1 |
+| ❤️ Health | http://localhost:8080/health |
+| 🐇 RabbitMQ dashboard | http://localhost:15672 (`guest` / `guest`) |
 
 ---
 
-## Ports
+## 🛠️ Local development
 
-| Service | Port |
+Needs the **.NET 11 SDK**. Docker runs only the database, the queue and the migration. You run the apps with hot reload.
+
+```bash
+make infra       # PostgreSQL + RabbitMQ + migration
+make consumer    # terminal 1
+make editor      # terminal 2
+
+# terminal 3: the editor expects the API on port 8080
+dotnet watch run --project src/Roaster.Api -- --urls http://localhost:8080
+```
+
+```bash
+dotnet build     # build everything
+dotnet test      # run all tests (no database or queue needed)
+```
+
+## ⚙️ Settings
+
+Set these in a `.env` file next to `docker-compose.yml`:
+
+| Variable | Default | What it is |
+|---|---|---|
+| `OLLAMA_MODEL` | `qwen2.5-coder:7b-instruct-q4_K_M` | AI model (pull it with Ollama first) |
+| `POSTGRES_PASSWORD` | `changeme` | Database password |
+| `RABBITMQ_PASSWORD` | `guest` | Queue password |
+
+Fine tuning for the Consumer (`appsettings.json`, or env vars like `Ollama__Temperature`):
+
+| Key | Default | What it is |
+|---|---|---|
+| `Ollama:Endpoint` | `http://localhost:11434` | Where Ollama runs |
+| `Ollama:Temperature` | `0.2` | Higher = more creative, less accurate |
+| `Ollama:ContextLength` | `8192` | How much code the model can read at once (tokens) |
+| `Ollama:MaxOutputTokens` | not set | Limit on the answer length |
+
+## 🩺 Something broken?
+
+| Symptom | Try this |
 |---|---|
-| Frontend | 5094 |
-| API | 8080 |
-| RabbitMQ Management | 15672 |
+| Review stays on "Processing" | Is Ollama running? `curl http://localhost:11434/` |
+| Review failed | Open the **Events** page and read the error. Is the model pulled? `ollama list` |
+| Start from zero | `docker compose down -v` (⚠️ deletes all your data) |
+
+---
+
+## 🧰 Built with
+
+**.NET 11** · 🖥️ Blazor WebAssembly + MudBlazor + Monaco · 🔌 ASP.NET Core Minimal APIs · 🐇 RabbitMQ + MassTransit · 🐘 PostgreSQL + EF Core + DbUp · 🦙 Ollama + Microsoft.Extensions.AI
+
+```
+src/     Api · Consumer · Reviewer · Data · Contracts · Migration · Editor
+tests/   Api · Consumer · Reviewer · Data
+docker/  Dockerfiles + nginx config
+```
+
+<div align="center">
+
+**Be brave. Hit Roast Me.** 🔥
+
+</div>

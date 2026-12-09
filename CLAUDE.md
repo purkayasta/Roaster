@@ -2,10 +2,17 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Detailed documentation lives in `Documentations/`:
-- **[BACKEND.md](Documentations/BACKEND.md)** — data flow, endpoints, data model, patterns, config, tests
-- **[FRONTEND.md](Documentations/FRONTEND.md)** — Blazor WASM structure, components, services, conventions
-- **[RUNNING.md](Documentations/RUNNING.md)** — local setup, Docker Compose, migrations, test commands
+## Documentation
+
+Read the matching doc before changing that area:
+
+| Before you touch... | Read |
+|---|---|
+| Endpoints, request/response shapes, status codes | [Documentations/API.md](Documentations/API.md) |
+| Data flow, queues, retries, AI agents, database, frontend, Docker | [Documentations/SYSTEM-DESIGN.md](Documentations/SYSTEM-DESIGN.md) |
+| Setup, run commands, config values | [README.md](README.md) |
+
+**Keep them true.** A change to behaviour, an endpoint, a message, the schema or a config value updates the matching doc (and its mermaid diagram) in the same change. Docs are written in very easy English for developers.
 
 ---
 
@@ -42,7 +49,8 @@ dotnet watch run   # hot reload
 
 ```bash
 # Local dev (no Docker — requires infra running)
-make api            # dotnet watch run for Roaster.Api
+make infra          # Postgres + RabbitMQ + migration in Docker
+make api            # dotnet watch run for Roaster.Api (port 5164, see Gotchas)
 make consumer       # dotnet watch run for Roaster.Consumer
 make editor         # dotnet watch run for Roaster.Editor
 
@@ -56,7 +64,7 @@ make down           # tear down
 1. `make up` — start full stack in Docker (DB + RabbitMQ + migration + API + consumer + frontend)
 2. Or for local hot-reload: `make api` + `make consumer` + `make editor` (requires Docker infra already running)
 
-All Docker images use alpine variants for minimal size. Ollama model is configured via `OLLAMA_MODEL` env var (default: `qwen2.5-coder:7b`).
+All Docker images use alpine variants for minimal size. Ollama model is configured via `OLLAMA_MODEL` env var (default: `qwen2.5-coder:7b-instruct-q4_K_M`).
 
 ---
 
@@ -82,11 +90,23 @@ All Docker images use alpine variants for minimal size. Ollama model is configur
 
 **Frontend:** Dashboard (`/`) lists sessions via `SessionView` (`MudDataGrid`). "New" button opens `NewSessionDialog`, calls `POST /api/sessions`, navigates to `/session/{id}`. All action handlers (new/edit/delete) live in `Index.razor`; child components emit `EventCallback<Guid>` only. `Session.razor` loads session detail and renders the Monaco editor (`Code.razor`, with file tabs for multi-file sessions) with language + theme dropdowns. Custom themes (e.g. Nord Dark) are JSON `EmbeddedResource` files registered by `ThemeFactory` once per app session.
 
-**Frontend services:** `SessionService`, `SubmissionService`, and `ReviewService` are typed `HttpClient` clients registered in `Program.cs`. `ReviewService` also handles thread replies and resolve.
+**Frontend services:** `SessionService`, `SubmissionService`, `ReviewService`, and `EventService` are typed `HttpClient` clients registered in `Program.cs`. `ReviewService` also handles thread replies and resolve.
 
 **Backend services:** `Roaster.Api` has a `Services/` folder with one service per resource. All business logic lives there; endpoints are thin wrappers that return `ServiceResult<T>` directly (it implements `IResult`).
 
 **Tests:** xUnit + Moq + FluentAssertions. Api tests use `WebApplicationFactory` + EF Core SQLite in-memory + mocked `IPublishEndpoint`. Consumer tests use `FakeConsumeContext`. No real broker or database needed for tests.
+
+---
+
+## Gotchas
+
+- **Local API port.** `make api` listens on 5164, but the editor calls 8080. Run `dotnet watch run --project src/Roaster.Api -- --urls http://localhost:8080`.
+- **Schema lives in SQL.** Add a new numbered script in `src/Roaster.Migration/Scripts/`; never edit an old one. EF Core does not create tables.
+- **A comment is keyed by `(fileName, lineNumber)`**, not line number alone.
+- **Review polling:** 204 = not ready, 200 = ready, 409 = failed.
+- **Reviews run one at a time** (`PrefetchCount = 1` on `code-submitted`).
+- **`ReviewCompletedEvent` has no consumer** yet.
+- **Known gaps:** no auth; soft-deleted sessions are still reachable by id; the reply publish has no broker-down handling (submissions do).
 
 ---
 

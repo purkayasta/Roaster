@@ -653,7 +653,7 @@ runs once`"]
 ```
 
 - **Why is Ollama outside Docker?** So it can use your GPU, for example on Apple Silicon. Docker on a Mac cannot.
-- **The migration runs first** and exits. The API and Consumer start after it finishes.
+- **The migration runs once** when the stack starts, creates or updates the tables, then exits.
 - **All ports are bound to `127.0.0.1`**, so other machines on your network cannot reach them.
 
 ## Known limits

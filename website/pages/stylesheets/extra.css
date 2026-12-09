@@ -296,3 +296,49 @@
     display: none;
   }
 }
+
+/* ---------- section icons (docs pages only; README keeps its emoji) ----------
+   Lucide icons from jsDelivr. If the CDN fails, javascripts/icons.js adds .no-cdn-icons and a text bullet shows instead. */
+
+.md-typeset h2#tech-stack { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/layers.svg"); }
+.md-typeset h2#architecture { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/network.svg"); }
+.md-typeset h2#workflows { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/workflow.svg"); }
+.md-typeset h2#logging-and-events { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/scroll-text.svg"); }
+.md-typeset h2#ai-review { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/bot.svg"); }
+.md-typeset h2#database { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/database.svg"); }
+.md-typeset h2#frontend { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/monitor.svg"); }
+.md-typeset h2#deployment { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/container.svg"); }
+.md-typeset h2#known-limits { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/triangle-alert.svg"); }
+.md-typeset h2#where-do-i-change { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/compass.svg"); }
+.md-typeset h2#basics { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/info.svg"); }
+.md-typeset h2#four-words-you-need { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/book-open.svg"); }
+.md-typeset h2#all-endpoints { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/map.svg"); }
+.md-typeset h2#the-normal-order-of-calls { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/footprints.svg"); }
+.md-typeset h2#sessions { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/folder.svg"); }
+.md-typeset h2#submissions { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/upload.svg"); }
+.md-typeset h2#review { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/file-check.svg"); }
+.md-typeset h2#threads { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/messages-square.svg"); }
+.md-typeset h2#events { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/scroll-text.svg"); }
+.md-typeset h2#health { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/heart-pulse.svg"); }
+.md-typeset h2#try-it-with-curl { --icon: url("https://cdn.jsdelivr.net/npm/lucide-static@0.469.0/icons/terminal.svg"); }
+
+.md-typeset h2:is(#tech-stack,#architecture,#workflows,#logging-and-events,#ai-review,#database,#frontend,#deployment,#known-limits,#where-do-i-change,#basics,#four-words-you-need,#all-endpoints,#the-normal-order-of-calls,#sessions,#submissions,#review,#threads,#events,#health,#try-it-with-curl)::before {
+  content: "";
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  margin-right: 0.45em;
+  vertical-align: -0.12em;
+  background-color: var(--roaster-blue);
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+.no-cdn-icons .md-typeset h2:is(#tech-stack,#architecture,#workflows,#logging-and-events,#ai-review,#database,#frontend,#deployment,#known-limits,#where-do-i-change,#basics,#four-words-you-need,#all-endpoints,#the-normal-order-of-calls,#sessions,#submissions,#review,#threads,#events,#health,#try-it-with-curl)::before {
+  content: "\25AA"; /* small square bullet */
+  width: auto;
+  height: auto;
+  background: none;
+  color: var(--roaster-blue);
+  -webkit-mask: none;
+  mask: none;
+}

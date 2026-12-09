@@ -22,6 +22,9 @@ exclude_docs: |
 extra_css:
   - stylesheets/extra.css
 
+extra_javascript:
+  - javascripts/icons.js
+
 theme:
   name: material
   icon:

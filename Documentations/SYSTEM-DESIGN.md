@@ -1,22 +1,34 @@
-# 🏗️ Roaster System Design
+# System design
 
-[🏠 Home](../README.md) · [🔌 API Reference](API.md) · [🚀 How to run](../README.md#-quick-start)
+How Roaster turns pasted code into line-by-line review comments, and how each part talks to the others.
 
-How the pieces of Roaster work and how they talk to each other.
+The page goes from the outside in: first the tools, then the shape of the system, then what happens on each request, how to follow it in the logs, and finally how the AI review itself works.
 
-**Contents:** [Big picture](#-the-big-picture) · [The parts](#-the-parts) · [Review flow](#-flow-1-reviewing-code) · [AI reviewers](#-inside-the-ai-review) · [Reply flow](#-flow-2-replying-to-a-comment) · [Queues](#-the-message-queues) · [Failures](#-when-things-go-wrong) · [Database](#-the-database) · [Frontend](#-the-frontend) · [Logs](#-logs-and-tracing) · [Docker](#-how-it-runs-in-docker) · [Limits](#-known-limits)
+## Tech stack
 
----
+Everything is .NET 11. The only part that is not .NET is the AI model, which runs in Ollama on your own machine.
 
-## 🌍 The big picture
+| Layer | Technology | Why we use it |
+|---|---|---|
+| Frontend | Blazor WebAssembly, MudBlazor 9.15, BlazorMonaco 3.5 | C# in the browser. Monaco is the editor from VS Code |
+| API | ASP.NET Core 11 Minimal APIs, Scalar | Small endpoints with no controllers. Scalar gives a playground at `/scalar/v1` |
+| Queue | RabbitMQ 4, MassTransit 8.5 | An AI review takes minutes, so it runs in the background |
+| Database | PostgreSQL 17, EF Core 11 (Npgsql), DbUp 7 | JSONB columns for files and comments. DbUp runs the SQL scripts |
+| AI | Ollama, OllamaSharp 5.5, Microsoft.Extensions.AI | The model runs locally and can use your GPU. `IChatClient` keeps the code free of Ollama details |
+| Default model | `qwen2.5-coder:7b-instruct-q4_K_M` | A small coding model that fits on a laptop |
+| Logging | Serilog to the console | Structured logs with `CorrelationId` on every line |
+| Tests | xUnit, Moq, FluentAssertions, EF Core SQLite in memory | Tests need no real database or broker |
+| Containers | Docker Compose, alpine images, nginx for the frontend | One command starts the whole stack |
 
-You paste code in the browser. An AI that runs on your own machine reads it and writes comments on the lines it doesn't like. You can argue back.
+## Architecture
 
-An AI review is **slow** (it can take minutes). So the web request does not wait for it. The API only writes the job down and puts a message in a queue. A separate program, the **Consumer**, picks the job up and does the slow work.
+You paste code in the browser. An AI on your own machine reads it and comments on the lines it doesn't like. You can argue back.
+
+An AI review is **slow**, so the web request does not wait for it. The API writes the job down and puts a message on a queue. A separate program, the **Consumer**, picks the job up and does the slow work.
 
 ```mermaid
 flowchart LR
-    U([👩‍💻 You]) --> FE
+    U([You]) --> FE
 
     subgraph Browser
         FE["`Editor
@@ -31,28 +43,26 @@ ASP.NET Core`"]
 .NET worker`"]
     CON -- "read / write" --> DB
     CON -- "uses" --> REV[Reviewer library]
-    REV -- "HTTP" --> OL["`🤖 Ollama
+    REV -- "HTTP" --> OL["`Ollama
 local AI model`"]
 ```
 
-Two things to remember:
+Two rules hold the design together:
 
-1. The **API never talks to the AI**. Only the Consumer does.
-2. The **API and Consumer never call each other**. They share the database and send messages through RabbitMQ.
+1. **The API never talks to the AI.** Only the Consumer does. So a slow or broken model never makes a web request hang.
+2. **The API and the Consumer never call each other.** They share the database and pass messages through RabbitMQ. Either one can restart without the other noticing.
 
----
-
-## 🧩 The parts
+### The parts
 
 | Part | Project | Job |
 |---|---|---|
-| 🖥️ Editor | `src/Roaster.Editor` | The web page. Code editor, comments, chat |
-| 🚪 API | `src/Roaster.Api` | Takes HTTP requests, checks them, saves them, sends messages |
-| ⚙️ Consumer | `src/Roaster.Consumer` | Takes messages from the queue, asks the AI, saves the answer |
-| 🤖 Reviewer | `src/Roaster.Reviewer` | A library that builds prompts, calls Ollama and reads the AI's JSON |
-| 🗃️ Data | `src/Roaster.Data` | Database models and EF Core setup, shared by API and Consumer |
-| 📦 Contracts | `src/Roaster.Contracts` | Shared message types and response types |
-| 🔧 Migration | `src/Roaster.Migration` | Runs SQL scripts to create or update tables, then exits |
+| Editor | `src/Roaster.Editor` | The web page: code editor, comments, chat |
+| API | `src/Roaster.Api` | Takes HTTP requests, checks them, saves them, sends messages |
+| Consumer | `src/Roaster.Consumer` | Takes messages from the queue, asks the AI, saves the answer |
+| Reviewer | `src/Roaster.Reviewer` | A library that builds prompts, calls Ollama and reads the AI's JSON |
+| Data | `src/Roaster.Data` | Database models and EF Core setup, shared by API and Consumer |
+| Contracts | `src/Roaster.Contracts` | Shared message types and response types |
+| Migration | `src/Roaster.Migration` | Runs the SQL scripts that create or update tables, then exits |
 
 Which project uses which:
 
@@ -67,11 +77,11 @@ flowchart TD
     ED[Roaster.Editor]
 ```
 
-The Editor shares no code with the backend. It has its own copy of the response models in `Models/`.
+The Editor shares no code with the backend. It keeps its own copy of the response models in `Models/`.
 
----
+## Workflows
 
-## 🔥 Flow 1: Reviewing code
+### Reviewing code
 
 ```mermaid
 sequenceDiagram
@@ -105,12 +115,42 @@ sequenceDiagram
     end
 ```
 
-Good to know:
+Step by step:
 
-- The message only carries the **submission id**, not the code. The Consumer loads the code from the database.
-- If the submission is already `Completed`, the Consumer drops the message. So a message delivered twice does no harm.
-- The review, metrics, events and new status are saved **in one go**. You never get half a review.
-- Nothing listens to `ReviewCompletedEvent` yet. It is there for future use (for example, push notifications).
+1. **The browser sends the files.** The API checks the request, and it checks that the session exists and has no review running already.
+2. **The API saves the submission** with status `Submitted`, plus a `Submitted` event, in one transaction.
+3. **The API publishes `SubmissionCreatedEvent`.** The message carries only the submission id, the session id and the time. The code itself stays in the database.
+4. **The API answers `202 Accepted`** straight away. The browser now has a submission id to poll with.
+5. **RabbitMQ hands the message to the Consumer.** The `code-submitted` queue gives out one message at a time.
+6. **The Consumer sets the status to `Processing`** and writes a `ProcessingStarted` event. If the submission is already `Completed`, the message is dropped, so a message delivered twice does no harm.
+7. **The Consumer asks the AI three times**: the Security agent, then Bug, then Syntax. See [AI review](#ai-review).
+8. **Each agent answers with JSON**: a summary and a list of line comments.
+9. **The Consumer saves everything in one go**: the review, its metrics, one `AgentCompleted` event per agent, a `ReviewCompleted` event and the status `Completed`. You never get half a review.
+10. **The Consumer publishes `ReviewCompletedEvent`.** Nothing listens to it yet. It is there for later, for example push notifications.
+11. **The browser polls** `GET /api/submissions/{id}/review` every 3 seconds.
+12. **The API answers `204` until the review exists**, then `200` with the comments. It answers `409` if the review failed.
+
+If RabbitMQ is down, the publish in step 3 would wait forever. So the API gives up after 10 seconds and marks the submission `Failed`. Otherwise the session would stay blocked:
+
+```csharp title="src/Roaster.Api/Services/SubmissionService.cs" linenums="58" hl_lines="5 12"
+        try
+        {
+            // Publish waits for as long as the broker is down, so give up after a while.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await publisher.Publish(new SubmissionCreatedEvent(submission.Id, session.Id, DateTime.UtcNow), timeout.Token);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not queue submission {Id}", submission.Id);
+            // Left as Submitted it would block the session forever.
+            submission.Status = SubmissionStatus.Failed;
+            await db.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Api/Services/SubmissionService.cs#L58-L72)
 
 ### Life of a submission
 
@@ -127,49 +167,9 @@ stateDiagram-v2
 
 In the database the status is a number: `10` Submitted, `20` Processing, `30` Completed, `40` Failed.
 
-A session can have only **one running review** at a time. A second submit gets `409 Conflict`.
+A session can have only **one running review** at a time. A second submit gets `409 Conflict` until the first one is `Completed` or `Failed`.
 
----
-
-## 🤖 Inside the AI review
-
-One big "review everything" prompt gives weak results on a small model. So Roaster asks **three specialists**, one after another. Each has its own instructions and all of them like to roast.
-
-```mermaid
-flowchart TD
-    F[Your files] --> M["`Build one message
-with line numbers on every line`"]
-    M --> S["`🔒 Security agent
-injection, secrets, weak crypto`"]
-    S --> BU["`🐛 Bug agent
-crashes, wrong logic`"]
-    BU --> SY["`✨ Syntax agent
-code quality and style`"]
-    SY --> P[Read each JSON answer]
-    P --> T["`Tag comments
-[Security] [Bug] [Syntax]`"]
-    T --> MERGE["`Merge comments on the same file and line
-highest severity wins`"]
-    MERGE --> R[(Review)]
-```
-
-Step by step:
-
-1. **Build the message.** Every line gets its number (`   5 | var x = 1;`), so the AI can point at the right line. With more than one file, a file list is added on top so the AI looks for problems *between* files.
-2. **Add language tips.** For C#, JavaScript and TypeScript, each agent gets extra checks for that language (`Prompts/Languages/`).
-3. **Ask Ollama.** The request includes a JSON schema, so the model has to answer in the right shape.
-4. **Read the answer.** If the JSON is messy, the parser tries again: strip code fences, then cut from the first `{` to the last `}`.
-5. **Merge.** If the AI names a file that does not exist, the comment goes to the first file.
-
-**If one agent fails**, the review still succeeds and the summary says which check is missing. **If all three fail**, the submission is `Failed`.
-
-Severity: `10` Gentle · `20` Medium · `30` Brutal.
-
-The code behind this: `AiReviewService` runs the agents, `ChatReviewAgent` is one agent (it implements `IReviewAgent`), `ReviewResponseParser` reads the answer.
-
----
-
-## 💬 Flow 2: Replying to a comment
+### Replying to a comment
 
 ```mermaid
 sequenceDiagram
@@ -198,45 +198,319 @@ sequenceDiagram
     end
 ```
 
-The AI has no memory of its own. That is why the Consumer sends the **whole conversation** every time.
+Step by step:
 
-**Resolve** is much simpler: the API just marks the thread as resolved. No queue, no AI.
+1. **You reply under a comment.** A comment is found by **file name and line number** together, so both are in the request.
+2. **The API creates the thread** if this is the first reply, saves your text, and writes a `UserReplied` event.
+3. **The API publishes `ReplyEvent`** with the thread id.
+4. **The API answers `202`** with the thread id, so the browser can poll it.
+5. **The Consumer takes the message** from `user-thread-reply`.
+6. **It loads everything the AI needs**: the thread, the earlier replies, the review comment and the code.
+7. **It sends the whole conversation to the AI.** The model has no memory of its own, so it gets the code, the original comment and every reply, every time.
+8. **The AI answers in plain text.** This is not JSON like a review.
+9. **The Consumer saves the AI reply** and writes an `AiReplied` event.
+10. **The browser polls** the thread every 2 seconds and stops after 5 minutes.
 
----
+**Resolve** is much simpler. The API marks the thread as resolved. There is no queue and no AI.
 
-## 📬 The message queues
+### Queues and retries
 
-RabbitMQ holds jobs until the Consumer is ready. We use it through the **MassTransit** library.
+RabbitMQ holds jobs until the Consumer is ready. We use it through **MassTransit**.
 
 | Queue | Message | Fields | Speed | Retries |
 |---|---|---|---|---|
 | `code-submitted` | `SubmissionCreatedEvent` | `SubmissionId`, `CorrelationId`, `SubmittedAt` | One at a time | 3, with growing waits (10 s to 120 s) |
 | `user-thread-reply` | `ReplyEvent` | `ThreadId`, `SubmissionId`, `LineNumber`, `CorrelationId`, `SubmittedAt` | MassTransit default | 3, after 3 s, 10 s, 30 s |
 
-Reviews run **one at a time** because a local AI model can only do one heavy job well. Other jobs wait in the queue.
+Reviews run **one at a time**, because a local model can only do one heavy job well. Other jobs wait in the queue. If the Consumer is off, messages stay in the queue and run when it comes back.
 
-If the Consumer is off, messages stay in the queue and run when it comes back.
+```csharp title="src/Roaster.Consumer/Program.cs" linenums="39" hl_lines="3 4"
+        cfg.ReceiveEndpoint("code-submitted", e =>
+        {
+            e.PrefetchCount = 1;
+            e.ConcurrentMessageLimit = 1;
+            e.UseMessageRetry(r => r.Exponential(ReviewProcessor.RetryLimit,
+                TimeSpan.FromSeconds(10),
+                TimeSpan.FromSeconds(120),
+                TimeSpan.FromSeconds(10)));
+            e.ConfigureConsumer<ReviewProcessor>(ctx);
+        });
+```
 
----
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Consumer/Program.cs#L39-L48)
 
-## 🚑 When things go wrong
+The two message handlers are `ReviewProcessor` (reviews) and `ReplyProcessor` (replies), in `src/Roaster.Consumer/Processors/`. They only set up logging and hand the work to `CodeReviewService` and `ThreadReplyService`.
+
+### When things go wrong
 
 | Problem | What the system does | What you see |
 |---|---|---|
 | RabbitMQ is down while you submit | API waits 10 s, then marks the submission `Failed` | An error. You can submit again |
 | Ollama is down | Consumer retries 3 times, then marks `Failed` | "Processing", then "review failed" |
-| AI sends text that is not valid JSON (all 3 agents) | Marked `Failed` right away, no retry | Review failed |
-| Only 1 or 2 agents fail | Review is saved without them | A note in the summary |
+| All 3 agents send text that is not valid JSON | Marked `Failed` right away, no retry | Review failed |
+| Only 1 or 2 agents fail | Review is saved without them | A note in the summary names the missing checks |
 | Consumer crashes in the middle | RabbitMQ delivers the message again | The review just takes longer |
 | AI reply keeps failing | After 3 retries the message moves to `user-thread-reply_error` | No answer. The browser stops waiting after 5 minutes |
 
-Every failed review attempt writes a `Failed` event with the error text. Check the **Events** page first when debugging.
+Every failed review attempt writes a `Failed` event with the error text. When something breaks, check the **Events** page first.
 
----
+## Logging and events
 
-## 💾 The database
+There are two kinds of record. **Logs** are for watching the system while it runs. **Events** are the permanent history, saved in the database.
 
-PostgreSQL. Tables are created by the SQL scripts in `src/Roaster.Migration/Scripts/` (run by **DbUp**, each script only once). EF Core reads and writes the data but does **not** create tables.
+### Logs
+
+The API and the Consumer both log with **Serilog** to the console. Log levels come from the `Serilog` section in `appsettings.json`. The default is `Information`, and `Microsoft` and `System` are set to `Warning`.
+
+Every log line carries a `CorrelationId`, so you can pull out the lines for one request or one review:
+
+| Where | What `CorrelationId` is | Set by |
+|---|---|---|
+| API | The `X-Correlation-Id` header of the request. A new GUID if you don't send one | `CorrelationIdMiddleware` |
+| Consumer | The **session id** of the submission | `ReviewProcessor` and `ReplyProcessor` |
+
+The API reads the header, or makes a new id, and sends it back in the response:
+
+```csharp title="src/Roaster.Api/Middleware/CorrelationIdMiddleware.cs" linenums="14" hl_lines="8"
+        if (!ctx.Request.Headers.TryGetValue("X-Correlation-Id", out var existing)
+            || !Guid.TryParse(existing, out var id))
+            id = Guid.NewGuid();
+
+        ctx.Items["CorrelationId"] = id;
+        ctx.Response.Headers["X-Correlation-Id"] = id.ToString();
+
+        using (LogContext.PushProperty("CorrelationId", id))
+            await next(ctx);
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Api/Middleware/CorrelationIdMiddleware.cs#L14-L22)
+
+In the Consumer, every line logged while a job runs also gets the `SubmissionId`:
+
+```csharp title="src/Roaster.Consumer/Processors/ReviewProcessor.cs" linenums="21" hl_lines="1 2"
+        using (SerilogContext.PushProperty("CorrelationId", msg.CorrelationId))
+        using (SerilogContext.PushProperty("SubmissionId", msg.SubmissionId))
+        {
+            await service.ProcessAsync(msg, context.GetRetryAttempt() >= RetryLimit, context.CancellationToken);
+        }
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Consumer/Processors/ReviewProcessor.cs#L21-L25)
+
+> **To follow one review**, search the Consumer logs for its `SubmissionId`. To see every review in a session, search for the session id.
+
+### Events
+
+The `Events` table is the timeline of every submission. You can read it in the app on the **Events** page, or through `GET /api/events`.
+
+| Type | Number | Written by | When |
+|---|---|---|---|
+| `Submitted` | 10 | API | Code was received |
+| `ProcessingStarted` | 20 | Consumer | The Consumer picked the job up |
+| `AgentCompleted` | 70 | Consumer | One agent finished. `Metadata` has its name, status, summary and comment count |
+| `ReviewCompleted` | 30 | Consumer | The review was saved |
+| `Failed` | 40 | Consumer | An attempt failed. `Metadata` has the error |
+| `UserReplied` | 50 | API | You replied to a comment |
+| `AiReplied` | 60 | Consumer | The AI replied |
+
+Each event row also has the `SessionId`, the `CorrelationId` and a `Metadata` JSON column for extra details.
+
+A healthy review writes: `Submitted` → `ProcessingStarted` → three `AgentCompleted` → `ReviewCompleted`. A retried review shows one or more `Failed` events in the middle.
+
+### Metrics
+
+Each review gets one `ReviewMetrics` row. It tells you where the time went:
+
+| Field | Meaning |
+|---|---|
+| `ModelId` | Which Ollama model did the review |
+| `QueueWaitMs` | Time between the submit and the Consumer starting |
+| `ReviewDurationMs` | Time spent on the three AI calls and the merge |
+| `TotalDurationMs` | Submit to saved, end to end |
+| `CommentCount` | Comments after merging |
+| `CodeLengthChars` | Total characters in all files |
+
+## AI review
+
+### Why three agents
+
+One big "review everything" prompt gives weak results on a small 7B model. It tries to do everything and does none of it well. So Roaster asks **three specialists**, one after another. Each has its own instructions, and all of them roast.
+
+| Agent | Looks for | Prompt |
+|---|---|---|
+| Security | Injection, secrets in code, broken auth, weak crypto, data leaks | `Prompts/security.txt` |
+| Bug | Crashes, wrong logic, null and edge cases | `Prompts/bug.txt` |
+| Syntax | Code quality, naming, style, idioms | `Prompts/syntax.txt` |
+
+The agents are created once, at startup:
+
+```csharp title="src/Roaster.Reviewer/ReviewerExtensions.cs" linenums="37"
+            IReadOnlyList<IReviewAgent> agents =
+            [
+                new ChatReviewAgent("Security", PromptLoader.Security, chat, chatOptions, agentLogger),
+                new ChatReviewAgent("Bug", PromptLoader.Bug, chat, chatOptions, agentLogger),
+                new ChatReviewAgent("Syntax", PromptLoader.Syntax, chat, chatOptions, agentLogger),
+            ];
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Reviewer/ReviewerExtensions.cs#L37-L42)
+
+To add a fourth agent, write a prompt file and add one line here.
+
+### How a review runs
+
+```mermaid
+flowchart TD
+    F[Your files] --> M["`Build one message
+with line numbers on every line`"]
+    M --> S["`Security agent
+injection, secrets, weak crypto`"]
+    S --> BU["`Bug agent
+crashes, wrong logic`"]
+    BU --> SY["`Syntax agent
+code quality and style`"]
+    SY --> P[Read each JSON answer]
+    P --> T["`Tag comments
+Security, Bug, Syntax`"]
+    T --> MERGE["`Merge comments on the same file and line
+highest severity wins`"]
+    MERGE --> R[(Review)]
+```
+
+**Step 1: Build the message.** All files go into one message. Every line gets its number, so the AI can point at the exact line. With more than one file, a list of files is added on top, so the AI looks for problems *between* files.
+
+```csharp title="src/Roaster.Reviewer/Services/AiReviewService.cs" linenums="123" hl_lines="6"
+        foreach (var file in files)
+        {
+            sb.AppendLine($"=== File: {file.FileName} ({file.Language}) ===");
+            var lines = file.Content.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+                sb.AppendLine($"{i + 1,4} | {lines[i].TrimEnd('\r')}");
+            sb.AppendLine();
+        }
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Reviewer/Services/AiReviewService.cs#L123-L130)
+
+So the model sees `   5 | var x = 1;` and not just `var x = 1;`.
+
+**Step 2: Add language tips.** For C#, JavaScript and TypeScript, each agent gets extra checks for that language, from `Prompts/Languages/<Agent>/<language>.txt`. Other languages get the general prompt only.
+
+**Step 3: Ask each agent in turn.** The agents run **one after another**, not in parallel, because a local model can only do one job well at a time.
+
+```csharp title="src/Roaster.Reviewer/Services/AiReviewService.cs" linenums="37" hl_lines="5 8 12"
+        foreach (var agent in agents)
+        {
+            // Each agent gets language-specific guidance for its own concern (bug sources,
+            // vulnerabilities, or quality idioms) for the languages in this submission.
+            var guide = LanguageGuide.ForAgent(agent.Name, languages);
+            var message = guide.Length > 0 ? $"{userMessage}\n\n{guide}" : userMessage;
+
+            var result = await agent.ReviewAsync(message, ct);
+
+            // Record every agent's outcome (success or failure) so the Consumer can log
+            // one event per agent with its own summary.
+            agentResults.Add(new AgentReviewResult(agent.Name, result.Status, result.Summary, result.LineComments.Count));
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Reviewer/Services/AiReviewService.cs#L37-L48)
+
+Each call sends two messages: the agent's **system prompt** (its job and rules) and the **user message** (your code). Here is part of the Security prompt:
+
+```text title="src/Roaster.Reviewer/Prompts/security.txt" linenums="8"
+WHAT TO HUNT FOR (security only)
+- Injection: SQL, command, path/LDAP/XPath, and unsanitised string concatenation into queries or shells.
+- Broken authentication and authorization: missing checks, predictable tokens, privilege escalation.
+- Hardcoded secrets: passwords, API keys, connection strings, private keys in source.
+- Unsafe deserialization, SSRF, open redirects, and unvalidated/untrusted input reaching a sink.
+- Weak or misused cryptography: MD5/SHA1 for passwords, ECB mode, static IVs, missing salt.
+- Sensitive data exposure: secrets in logs, error messages, or responses.
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Reviewer/Prompts/security.txt#L8-L14)
+
+Every prompt has the same rule at the end: **when in doubt, stay silent.** A wrong comment is worse than no comment.
+
+**Step 4: Force the answer into JSON.** The request includes a JSON schema (`AiReviewResponse`), and Ollama makes the model follow it. The answer is a summary plus a list of `{ fileName, lineNumber, comment, severity }`.
+
+**Step 5: Read the answer.** Small models still sometimes wrap JSON in a code fence or add text around it. So the parser tries three times before it gives up:
+
+```csharp title="src/Roaster.Reviewer/Services/ReviewResponseParser.cs" linenums="19" hl_lines="3 5 9"
+    internal static ReviewerResult Parse(string raw, ILogger logger)
+    {
+        if (TryParseJson(raw, out var result)) return result!;
+
+        var stripped = Regex.Replace(raw, @"```json\s*([\s\S]*?)\s*```", "$1").Trim();
+        if (TryParseJson(stripped, out result)) return result!;
+
+        var first = raw.IndexOf('{');
+        var last  = raw.LastIndexOf('}');
+        if (first >= 0 && last > first && TryParseJson(raw[first..(last + 1)], out result))
+            return result!;
+
+        logger.LogError("Failed to parse AI review response: {Raw}", raw.Length > 500 ? raw[..500] : raw);
+        return new ReviewerResult(ReviewStatus.Failed, []);
+    }
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Reviewer/Services/ReviewResponseParser.cs#L19-L33)
+
+First as is, then with the code fence removed, then from the first `{` to the last `}`. Comments with a line number below 1 are dropped.
+
+**Step 6: Tag and merge.** Each comment gets its agent's name in front, like `[Security] ...`. Then `CodeReviewService` groups comments by **file and line**. Two agents on the same line become one comment with both texts, and the highest severity wins:
+
+```csharp title="src/Roaster.Consumer/Services/CodeReviewService.cs" linenums="114" hl_lines="2 7"
+            var comments = aiResult.LineComments
+                .GroupBy(c => (FileName: ResolveFileName(c.FileName, files), c.LineNumber))
+                .Select(g => new ReviewLineComment
+                {
+                    FileName   = g.Key.FileName,
+                    LineNumber = g.Key.LineNumber,
+                    Comment    = string.Join("\n\n", g.Select(x => x.Comment).Where(s => !string.IsNullOrWhiteSpace(s))),
+                    Severity   = (ReviewSeverity)g.Max(x => x.Severity)
+                })
+                .ToList();
+```
+
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Consumer/Services/CodeReviewService.cs#L114-L123)
+
+If the AI names a file that was not submitted, the comment goes to the first file, so every comment lands on a real tab.
+
+Severity: `10` Gentle · `20` Medium · `30` Brutal.
+
+### When an agent fails
+
+- **One or two agents fail:** the review is still saved. The summary ends with a note that names the missing checks, so a failed agent never looks like "found nothing".
+- **All three fail:** the submission is marked `Failed` right away. There is no retry, because the same model would most likely fail the same way.
+- **Ollama is unreachable:** this is an exception, not a parse failure. MassTransit retries the whole review (see [Queues and retries](#queues-and-retries)).
+
+### Model settings
+
+Set these in the Consumer's `appsettings.json`, or as environment variables like `Ollama__Temperature`:
+
+| Key | Default | What it does |
+|---|---|---|
+| `Ollama:Endpoint` | `http://localhost:11434` | Where Ollama runs |
+| `Ollama:ModelId` | `qwen2.5-coder:7b-instruct-q4_K_M` | Which model to use. Pull it with `ollama pull` first |
+| `Ollama:Temperature` | `0.2` | Low keeps findings grounded. Higher makes it more creative and less accurate |
+| `Ollama:ContextLength` | `8192` | How many tokens the model can read at once. Ollama silently cuts what does not fit |
+| `Ollama:MaxOutputTokens` | not set | Limit on the answer length. Left empty so the JSON is not cut off |
+
+### The code behind it
+
+| Class | Job |
+|---|---|
+| `AiReviewService` | Builds the message, runs the agents, merges their results. Also writes thread replies |
+| `ChatReviewAgent` | One agent: one system prompt, one call to the model. Implements `IReviewAgent` |
+| `ReviewResponseParser` | Turns the model's text into comments |
+| `LanguageGuide` | Picks the language tips for each agent |
+| `PromptLoader` | Reads the prompt files, which are embedded in the DLL |
+
+`IReviewAgent` is the seam for the future: moving an agent to another framework means writing one new class.
+
+## Database
+
+PostgreSQL. Tables are created by the SQL scripts in `src/Roaster.Migration/Scripts/`, which are run by **DbUp** (each script only once). EF Core reads and writes the data but does **not** create tables.
 
 ```mermaid
 erDiagram
@@ -306,21 +580,21 @@ erDiagram
     }
 ```
 
-**Why JSONB?** Files and comments are always read and written together with their parent. Keeping them as JSON in one column is simpler than two more tables.
+**Why JSONB?** Files and comments are always read and written together with their parent. One JSON column is simpler than two more tables.
 
-**To change the schema:** add a new numbered script in `Scripts/Tables/` or `Scripts/Indexes/`. Never edit an old one, because DbUp will not run it again.
+**Soft delete.** Deleting a session sets `IsActive = false`. Lists only show active sessions.
 
----
+**To change the schema**, add a new numbered script in `Scripts/Tables/` or `Scripts/Indexes/`. Never edit an old one, because DbUp will not run it again.
 
-## 💻 The frontend
+## Frontend
 
-Blazor WebAssembly: C# that runs inside your browser. The UI uses **MudBlazor**, the code editor is **Monaco** (the VS Code editor) through **BlazorMonaco**.
+Blazor WebAssembly: C# that runs inside your browser. The UI uses **MudBlazor**. The code editor is **Monaco** (the VS Code editor), through **BlazorMonaco**.
 
 | Page | URL | Shows |
 |---|---|---|
 | Dashboard | `/` | All sessions. Create, open, delete |
 | Session | `/session/{id}` | Code editor, review comments, chat |
-| Events | `/events` | The event log. "Live" switch refreshes every 5 s |
+| Events | `/events` | The event log. The "Live" switch refreshes every 5 s |
 
 ```mermaid
 flowchart TD
@@ -342,27 +616,18 @@ one comment and its chat`"]
     E -. uses .-> ES[EventService]
 ```
 
-- Each service is a small typed `HttpClient`. All return `ApiResponse<T>`, so pages handle errors the same way.
+- Each service is a small typed `HttpClient`. They all return `ApiResponse<T>`, so pages handle errors the same way.
 - The API address comes from `wwwroot/appsettings.json` (`Api:BaseUrl`).
 - Monaco is a JavaScript library, so some work goes through JS files: `editorModels.js` (file tabs) and `reviewZones.js` (line highlights).
 - Pages share error handling through `Shared/EditorComponentBase.cs`.
 
----
+## Deployment
 
-## 🔍 Logs and tracing
-
-- Both the API and the Consumer log with **Serilog** to the console.
-- In the Consumer, every log line of a job has `CorrelationId` (this is the **session id**) and `SubmissionId`. Search by these to follow one review.
-- In the API, `CorrelationId` in the logs is the per-request `X-Correlation-Id`.
-- The `Events` table is the permanent history. `ReviewMetrics` stores how long each review waited and ran.
-
----
-
-## 🐳 How it runs in Docker
+`make up` starts the whole stack with Docker Compose. Only Ollama runs outside Docker.
 
 ```mermaid
 flowchart LR
-    subgraph Host["💻 Your machine"]
+    subgraph Host["Your machine"]
         OL[Ollama :11434]
         BR[Browser]
         subgraph Docker
@@ -387,31 +652,27 @@ runs once`"]
     MIG --> PG
 ```
 
-**Why is Ollama outside Docker?** So it can use your GPU (for example Apple Silicon). On a Mac, Docker cannot.
+- **Why is Ollama outside Docker?** So it can use your GPU, for example on Apple Silicon. Docker on a Mac cannot.
+- **The migration runs first** and exits. The API and Consumer start after it finishes.
+- **All ports are bound to `127.0.0.1`**, so other machines on your network cannot reach them.
 
-All ports are bound to `127.0.0.1`, so other machines on your network cannot reach them.
-
----
-
-## 🚧 Known limits
+## Known limits
 
 Things the system does **not** do today:
 
-- No login. Everyone who can reach it sees every session.
-- No live push. The browser polls.
-- A deleted session is only hidden from the list. It can still be opened and submitted to by id.
-- If RabbitMQ is down when you **reply**, your reply is saved but may never get an answer. (Submitting code handles this, replying does not yet.)
-- Large files may not fit in the AI's context window (8192 tokens by default). Ollama silently cuts what does not fit. Raise `Ollama__ContextLength` if needed.
-- One review at a time. Running more needs a stronger Ollama setup, not only more Consumers.
+- **No login.** Everyone who can reach it sees every session.
+- **No live push.** The browser polls.
+- **Deleted sessions are only hidden.** They can still be opened and submitted to by id.
+- **Replies are not safe when RabbitMQ is down.** Your reply is saved, but it may never get an answer. Submitting code handles this, replying does not yet.
+- **Large files may not fit.** The model reads 8192 tokens by default, and Ollama silently cuts the rest. Raise `Ollama__ContextLength` if needed.
+- **One review at a time.** Running more needs a stronger Ollama setup, not only more Consumers.
 
----
-
-## 🧭 Where do I change...?
+## Where do I change...?
 
 | I want to change... | Look here |
 |---|---|
 | What the AI says or looks for | `src/Roaster.Reviewer/Prompts/` |
-| Add a fourth AI reviewer | `src/Roaster.Reviewer/ReviewerExtensions.cs` |
+| Add a fourth AI agent | `src/Roaster.Reviewer/ReviewerExtensions.cs` |
 | An API endpoint | `src/Roaster.Api/Endpoints/` (route) and `Services/` (logic) |
 | Retries or queue speed | `src/Roaster.Consumer/Program.cs` |
 | How a review is saved | `src/Roaster.Consumer/Services/CodeReviewService.cs` |

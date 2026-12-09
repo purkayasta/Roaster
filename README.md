@@ -1,4 +1,4 @@
-# Roaster
+# 🔥 Roaster
 
 **Your code, lightly toasted. Or burnt. Depends on your code.**
 
@@ -6,7 +6,7 @@ An AI code reviewer that runs **on your own machine** and leaves brutally honest
 
 Docs website: https://purkayasta.github.io/Roaster/
 
-## What happens to your code
+## 🍳 What happens to your code
 
 ```mermaid
 flowchart LR
@@ -20,15 +20,15 @@ flowchart LR
     H --> G
 ```
 
-## Roast levels
+## 🌡️ Roast levels
 
 | Level | What it means |
 |---|---|
-| **Gentle** | A small thing. You'll live. |
-| **Medium** | A real problem. Fix it. |
-| **Brutal** | Drop everything. |
+| 🍞 **Gentle** | A small thing. You'll live. |
+| 🌶️ **Medium** | A real problem. Fix it. |
+| 💀 **Brutal** | Drop everything. |
 
-## Documentation
+## 📚 Documentation
 
 | Document | Read it when you want to know... |
 |---|---|
@@ -36,7 +36,7 @@ flowchart LR
 | [API reference](Documentations/API.md) | What every endpoint does, with examples |
 | [Writing docs](https://github.com/purkayasta/Roaster/blob/main/Documentations/WRITING-DOCS.md) | How to edit the docs and the website |
 
-## Quick start
+## 🚀 Quick start
 
 **You need:** Docker and [Ollama](https://ollama.com/) (installed on your machine, not in Docker).
 
@@ -61,7 +61,7 @@ Stop with `make down`.
 | Health | http://localhost:8080/health |
 | RabbitMQ dashboard | http://localhost:15672 (`guest` / `guest`) |
 
-## Local development
+## 🛠️ Local development
 
 Needs the **.NET 11 SDK**. Docker runs only the database, the queue and the migration. You run the apps with hot reload.
 
@@ -79,7 +79,7 @@ dotnet build     # build everything
 dotnet test      # run all tests (no database or queue needed)
 ```
 
-## Settings
+## ⚙️ Settings
 
 Set these in a `.env` file next to `docker-compose.yml`:
 
@@ -98,7 +98,7 @@ Fine tuning for the Consumer (`appsettings.json`, or env vars like `Ollama__Temp
 | `Ollama:ContextLength` | `8192` | How much code the model can read at once (tokens) |
 | `Ollama:MaxOutputTokens` | not set | Limit on the answer length |
 
-## Something broken?
+## 🩺 Something broken?
 
 | Symptom | Try this |
 |---|---|
@@ -106,7 +106,7 @@ Fine tuning for the Consumer (`appsettings.json`, or env vars like `Ollama__Temp
 | Review failed | Open the **Events** page and read the error. Is the model pulled? `ollama list` |
 | Start from zero | `docker compose down -v` (deletes all your data) |
 
-## Built with
+## 🧰 Built with
 
 **.NET 11** · Blazor WebAssembly + MudBlazor + Monaco · ASP.NET Core Minimal APIs · RabbitMQ + MassTransit · PostgreSQL + EF Core + DbUp · Ollama + Microsoft.Extensions.AI
 
@@ -116,8 +116,8 @@ tests/   Api · Consumer · Reviewer · Data
 docker/  Dockerfiles + nginx config
 ```
 
-## License
+## 📄 License
 
 [MIT](https://github.com/purkayasta/Roaster/blob/main/LICENSE)
 
-**Be brave. Hit Roast Me.**
+**Be brave. Hit Roast Me.** 🔥

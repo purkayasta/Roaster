@@ -1,20 +1,23 @@
 name: Docs
 
 on:
-  push:
-    branches: [main]
-    paths:
+  pull_request:
+    paths: &paths
       - README.md
       - Documentations/**
       - website/**
       - .github/workflows/docs.yml
+  push:
+    branches: [main]
+    paths: *paths
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: docs
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -37,7 +40,8 @@ jobs:
 
       - run: mkdocs build --strict -f website/mkdocs.yml
 
-      - uses: actions/upload-pages-artifact@v3
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: website/_site
 

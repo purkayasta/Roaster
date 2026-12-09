@@ -10,10 +10,11 @@ Website: https://purkayasta.github.io/Roaster/
 
 ```mermaid
 flowchart LR
-    A[Edit Markdown] --> B[Merge to main]
+    A[Edit Markdown] --> B[Open a pull request]
     B --> C{Docs build passes?}
-    C -- yes --> D([Website updates by itself])
-    C -- no --> E[Website stays as it was. Fix and merge again]
+    C -- no --> A
+    C -- yes --> D[Merge to main]
+    D --> E([Website updates by itself])
 ```
 
 ## 📄 Which files are on the website
@@ -25,7 +26,7 @@ flowchart LR
 | `Documentations/API.md` | API reference |
 | `Documentations/WRITING-DOCS.md` | Writing docs |
 
-Nothing runs on pull requests. To catch mistakes early, [run the check on your machine](#-see-the-website-on-your-machine) before you merge.
+A pull request only checks the docs. Nothing is published until you merge.
 
 ## ➕ Add a new page
 

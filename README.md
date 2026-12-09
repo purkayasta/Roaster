@@ -124,4 +124,10 @@ tests/   Api · Consumer · Reviewer · Data
 docker/  Dockerfiles + nginx config
 ```
 
+## 📄 License
+
+[MIT](https://github.com/purkayasta/Roaster/blob/main/LICENSE)
+
+---
+
 **Be brave. Hit Roast Me.** 🔥

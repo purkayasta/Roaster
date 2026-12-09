@@ -1,0 +1,60 @@
+name: Docs
+
+on:
+  pull_request:
+    paths: &paths
+      - README.md
+      - Documentations/**
+      - website/**
+      - .github/workflows/docs.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: No HTML in Markdown
+        run: |
+          if grep -rnE '</?(a|b|br|center|details|div|em|h[1-6]|i|img|kbd|p|span|strong|sub|summary|sup|table|td|th|tr)( [^>]*)?/?>' README.md Documentations; then
+            echo "::error::HTML is not allowed in Markdown. See Documentations/WRITING-DOCS.md"
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r website/requirements.txt
+
+      - run: mkdocs build --strict -f website/mkdocs.yml
+
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/_site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

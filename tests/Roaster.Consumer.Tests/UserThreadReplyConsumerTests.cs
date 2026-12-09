@@ -27,9 +27,11 @@ public sealed class ReplyProcessorTests : IDisposable
     public ReplyProcessorTests()
     {
         var options = new DbContextOptionsBuilder<RoasterDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseSqlite("DataSource=:memory:")
             .Options;
         _db = new RoasterDbContext(options);
+        _db.Database.OpenConnection(); // the in-memory database lives as long as the connection
+        _db.Database.EnsureCreated();
         _ai = new Mock<IAiReviewService>();
         var service = new ThreadReplyService(_db, _ai.Object, NullLogger<ThreadReplyService>.Instance);
         _consumer = new ReplyProcessor(service);
@@ -63,7 +65,7 @@ public sealed class ReplyProcessorTests : IDisposable
         _db.Reviews.Add(review);
         await _db.SaveChangesAsync();
 
-        var thread = new CommentThread { ReviewId = review.Id, LineNumber = 5, CreatedAt = DateTime.UtcNow };
+        var thread = new CommentThread { ReviewId = review.Id, FileName = "main.cs", LineNumber = 5, CreatedAt = DateTime.UtcNow };
         _db.CommentThreads.Add(thread);
         await _db.SaveChangesAsync();
 

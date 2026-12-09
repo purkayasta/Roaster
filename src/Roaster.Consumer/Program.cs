@@ -40,11 +40,11 @@ builder.Services.AddMassTransit(x =>
         {
             e.PrefetchCount = 1;
             e.ConcurrentMessageLimit = 1;
-            e.ConfigureConsumer<ReviewProcessor>(ctx);
-            e.UseMessageRetry(r => r.Exponential(3,
+            e.UseMessageRetry(r => r.Exponential(ReviewProcessor.RetryLimit,
                 TimeSpan.FromSeconds(10),
                 TimeSpan.FromSeconds(120),
                 TimeSpan.FromSeconds(10)));
+            e.ConfigureConsumer<ReviewProcessor>(ctx);
         });
 
         cfg.ReceiveEndpoint("user-thread-reply", e =>

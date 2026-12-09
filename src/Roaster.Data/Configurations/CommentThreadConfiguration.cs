@@ -15,6 +15,7 @@ public sealed class CommentThreadConfiguration : IEntityTypeConfiguration<Commen
     {
         builder.HasKey(t => t.Id);
         builder.Property(t => t.Id).UseIdentityByDefaultColumn();
+        builder.Property(t => t.FileName).IsRequired();
         builder.Property(t => t.LineNumber).IsRequired();
         builder.Property(t => t.CreatedAt).IsRequired();
         builder.Property(t => t.Status).IsRequired().HasColumnType("smallint");

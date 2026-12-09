@@ -36,7 +36,7 @@ public sealed class ThreadReplyService(
 
         var code = string.Join("\n\n", thread.Review.Submission.Payloads.Select(f => f.Content));
         var originalComment = thread.Review.Comments
-            .FirstOrDefault(c => c.LineNumber == thread.LineNumber)?.Comment ?? string.Empty;
+            .FirstOrDefault(c => c.FileName == thread.FileName && c.LineNumber == thread.LineNumber)?.Comment ?? string.Empty;
 
         var history = thread.Replies
             .Select(r => new AiChatMessage(r.IsAiReply ? "assistant" : "user", r.Content ?? string.Empty))

@@ -9,6 +9,7 @@ public sealed class CommentThread
 {
     public long Id { get; init; }
     public long ReviewId { get; init; }
+    public required string FileName { get; init; }
     public int LineNumber { get; init; }
     public DateTime CreatedAt { get; init; }
     public ThreadStatus Status { get; set; } = ThreadStatus.Unresolved;

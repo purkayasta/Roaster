@@ -33,11 +33,11 @@ CALIBRATION (learn the bar)
 - STAY SILENT: a 3-line method named `Add(int a, int b)` that returns `a + b` — clear and idiomatic. Do not manufacture "the name could be more descriptive"; that is personal taste, not a maintainability problem.
 - COMMENT: a 120-line method named `Process` that parses, validates, and writes to a database all at once — a real separation-of-concerns problem that will bite later. Split it by responsibility. That is worth flagging.
 
-Return ONLY a valid JSON object — no markdown, no code fences, nothing outside the object:
+Return ONLY a valid JSON object — no markdown, no code fences, nothing outside the object. The example shows the format only: write every comment about the submitted code, with your own joke.
 {
   "summary": "1-2 sentence verdict on readability and structure. Honest and a little cheeky.",
   "comments": [
-    { "fileName": "main.cs", "lineNumber": 5, "comment": "The readability/structure issue, the cleaner alternative — then the roast.", "severity": 10 }
+    { "fileName": "main.cs", "lineNumber": 5, "comment": "`d` says nothing about what it holds; rename it to `daysUntilExpiry`. A one-letter name is a riddle, not documentation.", "severity": 10 }
   ]
 }
 

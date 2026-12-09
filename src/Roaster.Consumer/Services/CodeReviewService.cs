@@ -24,7 +24,7 @@ public sealed class CodeReviewService(
     IOptions<OllamaOptions> ollamaOptions,
     ILogger<CodeReviewService> logger)
 {
-    public async Task ProcessAsync(SubmissionCreatedEvent msg, CancellationToken ct)
+    public async Task ProcessAsync(SubmissionCreatedEvent msg, bool isLastAttempt, CancellationToken ct)
     {
         logger.LogInformation("Processing SubmissionCreatedEvent for submission {Id}", msg.SubmissionId);
 
@@ -35,12 +35,11 @@ public sealed class CodeReviewService(
             return;
         }
 
-        if (submission.Status is not SubmissionStatus.Submitted)
+        // Anything unfinished gets reviewed: retries and redeliveries arrive as Processing or Failed.
+        if (submission.Status is SubmissionStatus.Completed)
         {
-            logger.LogWarning(
-                "Discarding stale SubmissionCreatedEvent for SubmissionId={SubmissionId}. " +
-                "Current status={Status} is not Submitted. CorrelationId={CorrelationId}",
-                msg.SubmissionId, submission.Status, msg.CorrelationId);
+            logger.LogWarning("Submission {Id} already completed — discarding. CorrelationId={CorrelationId}",
+                msg.SubmissionId, msg.CorrelationId);
             return;
         }
 
@@ -59,6 +58,7 @@ public sealed class CodeReviewService(
         logger.LogInformation("Submission {Id} status → Processing", msg.SubmissionId);
 
         var stopwatch = Stopwatch.StartNew();
+        Review review;
 
         try
         {
@@ -121,23 +121,25 @@ public sealed class CodeReviewService(
                     Severity   = (ReviewSeverity)g.Max(x => x.Severity)
                 })
                 .ToList();
-            var review = new Review
-            {
-                SubmissionId = submission.Id,
-                Summary = aiResult.Summary,
-                Comments = comments,
-                CreatedAt = DateTime.UtcNow
-            };
-
-            db.Reviews.Add(review);
-            submission.Status = SubmissionStatus.Completed;
-            await db.SaveChangesAsync(ct);
+            // 10: a failed agent must not look like it found nothing.
+            var failedAgents = string.Join(", ", aiResult.AgentResults
+                .Where(a => a.Status is not ReviewStatus.Success)
+                .Select(a => a.AgentName));
 
             stopwatch.Stop();
 
-            db.ReviewMetrics.Add(new ReviewMetrics
+            // Review, metrics, events and status are saved together so a retry never finds half a review.
+            review = new Review
             {
-                ReviewId = review.Id,
+                SubmissionId = submission.Id,
+                Summary = failedAgents.Length == 0
+                    ? aiResult.Summary
+                    : $"{aiResult.Summary}\n\nThese reviewers failed, so their checks are missing: {failedAgents}".Trim(),
+                Comments = comments,
+                CreatedAt = DateTime.UtcNow
+            };
+            review.Metrics = new ReviewMetrics
+            {
                 ModelId = ollamaOptions.Value.ModelId,
                 QueueWaitMs = (int)(processingStartedAt - msg.SubmittedAt).TotalMilliseconds,
                 ReviewDurationMs = (int)stopwatch.Elapsed.TotalMilliseconds,
@@ -145,7 +147,9 @@ public sealed class CodeReviewService(
                 CommentCount = review.Comments.Count,
                 CodeLengthChars = totalChars,
                 CreatedAt = DateTime.UtcNow
-            });
+            };
+            db.Reviews.Add(review);
+            submission.Status = SubmissionStatus.Completed;
 
             // One event per agent, carrying that agent's own summary in the metadata.
             foreach (var agentResult in aiResult.AgentResults)
@@ -180,15 +184,16 @@ public sealed class CodeReviewService(
             logger.LogInformation("Review {ReviewId} saved for submission {Id}, status → Completed, total {TotalMs}ms",
                 review.Id, msg.SubmissionId, (int)(DateTime.UtcNow - msg.SubmittedAt).TotalMilliseconds);
 
-            await publisher.Publish(new ReviewCompletedEvent(
-                submission.Id, review.Id, msg.CorrelationId, DateTime.UtcNow), ct);
-
-            logger.LogInformation("ReviewCompletedEvent published for submission {Id}", msg.SubmissionId);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Review failed for submission {Id}", msg.SubmissionId);
-            submission.Status = SubmissionStatus.Failed;
+
+            // Drop the unsaved changes that may have caused the failure.
+            db.ChangeTracker.Clear();
+            if (isLastAttempt && await db.Submissions.FindAsync([msg.SubmissionId], ct) is { } failed)
+                failed.Status = SubmissionStatus.Failed;
+
             db.Events.Add(new Event
             {
                 SubmissionId = submission.Id,
@@ -201,6 +206,11 @@ public sealed class CodeReviewService(
             await db.SaveChangesAsync(ct);
             throw;
         }
+
+        await publisher.Publish(new ReviewCompletedEvent(
+            submission.Id, review.Id, msg.CorrelationId, DateTime.UtcNow), ct);
+
+        logger.LogInformation("ReviewCompletedEvent published for submission {Id}", msg.SubmissionId);
     }
 
     // Resolve the AI-reported file name to one of the submitted files so every

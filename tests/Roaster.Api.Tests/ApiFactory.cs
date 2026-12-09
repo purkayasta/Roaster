@@ -6,12 +6,12 @@
 using MassTransit;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Moq;
 using Roaster.Data.Context;
 
@@ -19,23 +19,20 @@ namespace Roaster.Api.Tests;
 
 public sealed class ApiFactory : WebApplicationFactory<Program>
 {
-    // Shared root ensures test-scope writes are visible inside HTTP request scopes
-    private static readonly InMemoryDatabaseRoot DbRoot = new();
+    // One open connection so test-scope writes are visible inside HTTP request scopes
+    private readonly SqliteConnection _connection = new("DataSource=:memory:");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.ConfigureServices(services =>
         {
-            // Remove the Npgsql DbContext configuration so InMemory is the only provider
+            // Remove the Npgsql DbContext configuration so SQLite is the only provider
             var toRemove = services
                 .Where(d => d.ServiceType == typeof(IDbContextOptionsConfiguration<RoasterDbContext>))
                 .ToList();
             foreach (var d in toRemove) services.Remove(d);
 
-            // Suppress TransactionIgnoredWarning — InMemory ignores transactions by design
-            services.AddDbContext<RoasterDbContext>(opts =>
-                opts.UseInMemoryDatabase("ApiTests", DbRoot)
-                    .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
+            services.AddDbContext<RoasterDbContext>(opts => opts.UseSqlite(_connection));
 
             // Remove the RabbitMQ bus (tries to connect on startup) and replace publisher with no-op mock
             var masstransitServices = services
@@ -58,5 +55,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         });
 
         builder.UseEnvironment("Development");
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        _connection.Open();
+        var host = base.CreateHost(builder);
+        using var scope = host.Services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<RoasterDbContext>().Database.EnsureCreated();
+        return host;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing) _connection.Dispose();
     }
 }

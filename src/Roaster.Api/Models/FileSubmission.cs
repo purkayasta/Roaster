@@ -17,6 +17,6 @@ public sealed record FileSubmission
     public string Content { get; init; } = string.Empty;
 
     [Required]
-    [AllowedValues("csharp", "javascript", "typescript", "python", "java", "go", "rust", "cpp", "sql")]
+    [AllowedValues("csharp", "javascript", "typescript", "python", "java", "go", "rust", "cpp", "sql", "json")]
     public string Language { get; init; } = string.Empty;
 }

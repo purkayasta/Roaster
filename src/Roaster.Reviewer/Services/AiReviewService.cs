@@ -4,8 +4,8 @@
 //  FREE TO USE TO CONNECT THE WORLD
 /// </summary>
 using System.Text;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
-using Microsoft.SemanticKernel.ChatCompletion;
 using Roaster.Reviewer.Abstractions;
 using Roaster.Reviewer.Models;
 using Roaster.Reviewer.Prompts;
@@ -14,7 +14,8 @@ namespace Roaster.Reviewer.Services;
 
 public sealed class AiReviewService(
     IReadOnlyList<IReviewAgent> agents,
-    IChatCompletionService chat,
+    IChatClient chat,
+    ChatOptions replyOptions,
     ILogger<AiReviewService> logger) : IAiReviewService
 {
 
@@ -86,20 +87,17 @@ public sealed class AiReviewService(
     {
         logger.LogInformation("Starting AI thread reply, {HistoryCount} prior messages in history", history.Count);
 
-        var chatHistory = new ChatHistory(PromptLoader.Replier);
-        chatHistory.AddUserMessage($"Code:\n{code}\n\nOriginal comment: {originalComment}");
-        chatHistory.AddAssistantMessage(originalComment);
+        List<ChatMessage> messages =
+        [
+            new(ChatRole.System, PromptLoader.Replier),
+            new(ChatRole.User, $"Code:\n{code}\n\nOriginal comment: {originalComment}"),
+            new(ChatRole.Assistant, originalComment),
+            .. history.Select(m => new ChatMessage(m.Role == "user" ? ChatRole.User : ChatRole.Assistant, m.Content)),
+            new(ChatRole.User, userMessage),
+        ];
 
-        foreach (var msg in history)
-        {
-            if (msg.Role == "user") chatHistory.AddUserMessage(msg.Content);
-            else chatHistory.AddAssistantMessage(msg.Content);
-        }
-
-        chatHistory.AddUserMessage(userMessage);
-
-        var response = await chat.GetChatMessageContentsAsync(chatHistory, cancellationToken: ct);
-        var reply = string.Concat(response.Select(m => m.Content));
+        var response = await chat.GetResponseAsync(messages, replyOptions, ct);
+        var reply = response.Text;
 
         logger.LogInformation("AI thread reply received, length {Length} chars", reply.Length);
         return reply;

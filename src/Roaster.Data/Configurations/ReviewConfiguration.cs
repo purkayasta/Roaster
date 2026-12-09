@@ -18,7 +18,7 @@ public sealed class ReviewConfiguration : IEntityTypeConfiguration<Review>
         builder.Property(r => r.Summary);
         builder.Property(r => r.CreatedAt).IsRequired();
 
-        builder.OwnsMany(r => r.Comments, b => b.ToJson("Comments"));
+        builder.ComplexCollection(r => r.Comments, b => b.ToJson("Comments"));
 
         builder.HasOne(r => r.Metrics)
                .WithOne(m => m.Review)

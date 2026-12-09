@@ -1,6 +1,6 @@
 # Roaster — Plan
 
-For current-state reference, see [BACKEND.md](Documentations/BACKEND.md) and [FRONTEND.md](Documentations/FRONTEND.md). Completed build specs are archived in [Documentations/Plans/Archive/](Documentations/Plans/Archive/).
+For current-state reference, see [System design](Documentations/SYSTEM-DESIGN.md) and [API](Documentations/API.md).
 
 ---
 
@@ -22,16 +22,16 @@ For current-state reference, see [BACKEND.md](Documentations/BACKEND.md) and [FR
 
 | # | Phase | Status | Detail |
 |---|-------|--------|--------|
-| 0 | Setup & Rename | ✅ Done | [Phase-0-Setup.md](Documentations/Plans/Archive/Phase-0-Setup.md) |
-| 1 | API | ✅ Done | [Phase-1-API.md](Documentations/Plans/Archive/Phase-1-API.md) |
-| 2 | Events | ✅ Done | [Phase-2-Events.md](Documentations/Plans/Archive/Phase-2-Events.md) |
-| 3 | Correlation IDs | ✅ Done | [Phase-3-CorrelationIDs.md](Documentations/Plans/Archive/Phase-3-CorrelationIDs.md) |
-| 4 | AI Reviewer | ✅ Done | [Phase-4-AIReviewer.md](Documentations/Plans/Archive/Phase-4-AIReviewer.md) |
-| 5 | Unit Tests | ✅ Done | [Phase-5-UnitTests.md](Documentations/Plans/Archive/Phase-5-UnitTests.md) |
-| 6 | DbUp Migrations | ⬜ Not started | [Phase-6-Migration.md](Documentations/Plans/Archive/Phase-6-Migration.md) |
-| 7 | Docker | ✅ Done | [Phase-7-Docker.md](Documentations/Plans/Archive/Phase-7-Docker.md) |
-| 8 | Frontend | ✅ Done | [Phase-8-Frontend.md](Documentations/Plans/Archive/Phase-8-Frontend.md) |
-| 9 | Continue | ⬜ Not started | [Phase-9-Continue.md](Documentations/Plans/Archive/Phase-9-Continue.md) |
+| 0 | Setup & Rename | ✅ Done | Phase-0-Setup.md |
+| 1 | API | ✅ Done | Phase-1-API.md |
+| 2 | Events | ✅ Done | Phase-2-Events.md |
+| 3 | Correlation IDs | ✅ Done | Phase-3-CorrelationIDs.md |
+| 4 | AI Reviewer | ✅ Done | Phase-4-AIReviewer.md |
+| 5 | Unit Tests | ✅ Done | Phase-5-UnitTests.md |
+| 6 | DbUp Migrations | ⬜ Not started | Phase-6-Migration.md |
+| 7 | Docker | ✅ Done | Phase-7-Docker.md |
+| 8 | Frontend | ✅ Done | Phase-8-Frontend.md |
+| 9 | Continue | ⬜ Not started | Phase-9-Continue.md |
 
 ---
 
@@ -96,8 +96,8 @@ Verified against `1.74.0-alpha`: `OllamaPromptExecutionSettings` exposes only
 
 Making the system source-agnostic so GitHub and Azure DevOps PR reviews can be added
 as adapters without breaking the web editor. Roadmap:
-[Extend-System-Plan.md](Documentations/Plans/Extend-System-Plan.md); detailed adapter
-design (ES-1…ES-4): [Platform-Integration-Plan.md](Documentations/Plans/Platform-Integration-Plan.md).
+Extend-System-Plan.md; detailed adapter
+design (ES-1…ES-4): Platform-Integration-Plan.md.
 
 | # | Phase | Status | Summary |
 |---|-------|--------|---------|
@@ -109,6 +109,6 @@ design (ES-1…ES-4): [Platform-Integration-Plan.md](Documentations/Plans/Platfo
 
 The chunking strategy in ES-5 — preserving cross-file relationships while chunking for
 scale — is detailed in its own optimization plan:
-[Chunking-Optimization-Plan.md](Documentations/Plans/Chunking-Optimization-Plan.md) (phases CO-1…CO-6).
+Chunking-Optimization-Plan.md (phases CO-1…CO-6).
 
 Compression.

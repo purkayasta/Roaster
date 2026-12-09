@@ -26,21 +26,24 @@ public sealed class ReviewProcessorTests : IDisposable
     private readonly RoasterDbContext _db;
     private readonly Mock<IPublishEndpoint> _publisher;
     private readonly Mock<IAiReviewService> _ai;
+    private readonly CodeReviewService _service;
     private readonly ReviewProcessor _consumer;
 
     public ReviewProcessorTests()
     {
         var options = new DbContextOptionsBuilder<RoasterDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseSqlite("DataSource=:memory:")
             .Options;
         _db = new RoasterDbContext(options);
+        _db.Database.OpenConnection(); // the in-memory database lives as long as the connection
+        _db.Database.EnsureCreated();
         _publisher = new Mock<IPublishEndpoint>();
         _ai = new Mock<IAiReviewService>();
 
         var ollamaOpts = Options.Create(new OllamaOptions { Endpoint = "http://localhost:11434", ModelId = "test-model" });
-        var service = new CodeReviewService(_db, _publisher.Object, _ai.Object, ollamaOpts,
+        _service = new CodeReviewService(_db, _publisher.Object, _ai.Object, ollamaOpts,
             NullLogger<CodeReviewService>.Instance);
-        _consumer = new ReviewProcessor(service);
+        _consumer = new ReviewProcessor(_service);
     }
 
     public void Dispose() => _db.Dispose();
@@ -166,40 +169,83 @@ public sealed class ReviewProcessorTests : IDisposable
         _publisher.Verify(p => p.Publish(It.IsAny<ReviewCompletedEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
-    [Theory]
-    [InlineData(SubmissionStatus.Processing)]
-    [InlineData(SubmissionStatus.Completed)]
-    [InlineData(SubmissionStatus.Failed)]
-    public async Task StaleEvent_StatusNotSubmitted_DiscardedWithoutAiCallOrPublish(SubmissionStatus staleStatus)
+    [Fact]
+    public async Task CompletedSubmission_DiscardedWithoutAiCallOrPublish()
     {
         var sub = await SeedSubmission();
-        sub.Status = staleStatus;
+        sub.Status = SubmissionStatus.Completed;
         await _db.SaveChangesAsync();
 
-        var ctx = FakeConsumeContext.For(new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow));
-        await _consumer.Consume(ctx);
+        await _consumer.Consume(FakeConsumeContext.For(new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow)));
 
         _ai.Verify(a => a.ReviewCodeAsync(It.IsAny<IReadOnlyList<CodeFileInput>>(), It.IsAny<CancellationToken>()), Times.Never);
         _publisher.Verify(p => p.Publish(It.IsAny<ReviewCompletedEvent>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
 
-        var updated = await _db.Submissions.FindAsync(sub.Id);
-        updated!.Status.Should().Be(staleStatus);
+    // Processing = worker died mid-review and the message was redelivered; Failed = manual replay.
+    [Theory]
+    [InlineData(SubmissionStatus.Processing)]
+    [InlineData(SubmissionStatus.Failed)]
+    public async Task UnfinishedSubmission_IsReviewedAgain(SubmissionStatus status)
+    {
+        var sub = await SeedSubmission();
+        sub.Status = status;
+        await _db.SaveChangesAsync();
+        _ai.Setup(a => a.ReviewCodeAsync(It.IsAny<IReadOnlyList<CodeFileInput>>(), It.IsAny<CancellationToken>()))
+           .ReturnsAsync(new ReviewerResult(ReviewStatus.Success, []));
+
+        await _consumer.Consume(FakeConsumeContext.For(new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow)));
+
+        (await _db.Submissions.FindAsync(sub.Id))!.Status.Should().Be(SubmissionStatus.Completed);
     }
 
     [Fact]
-    public async Task AiThrows_StatusSetToFailed_ExceptionRethrown()
+    public async Task AiThrowsThenSucceeds_RetryCompletesTheReview()
+    {
+        var sub = await SeedSubmission();
+        _ai.SetupSequence(a => a.ReviewCodeAsync(It.IsAny<IReadOnlyList<CodeFileInput>>(), It.IsAny<CancellationToken>()))
+           .ThrowsAsync(new InvalidOperationException("ollama down"))
+           .ReturnsAsync(new ReviewerResult(ReviewStatus.Success, []));
+        var ctx = FakeConsumeContext.For(new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _consumer.Consume(ctx));
+        (await _db.Submissions.FindAsync(sub.Id))!.Status.Should().Be(SubmissionStatus.Processing);
+
+        await _consumer.Consume(ctx);
+        (await _db.Submissions.FindAsync(sub.Id))!.Status.Should().Be(SubmissionStatus.Completed);
+        _db.Reviews.Should().HaveCount(1);
+    }
+
+    [Fact]
+    public async Task AiThrowsOnLastAttempt_StatusSetToFailed_ExceptionRethrown()
     {
         var sub = await SeedSubmission();
         _ai.Setup(a => a.ReviewCodeAsync(It.IsAny<IReadOnlyList<CodeFileInput>>(), It.IsAny<CancellationToken>()))
            .ThrowsAsync(new InvalidOperationException("ollama down"));
+        var msg = new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow);
 
-        var ctx = FakeConsumeContext.For(new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ProcessAsync(msg, isLastAttempt: true, CancellationToken.None));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => _consumer.Consume(ctx));
-
-        var updated = await _db.Submissions.FindAsync(sub.Id);
-        updated!.Status.Should().Be(SubmissionStatus.Failed);
-
+        (await _db.Submissions.FindAsync(sub.Id))!.Status.Should().Be(SubmissionStatus.Failed);
         _db.Events.Should().Contain(e => e.EventType == EventType.Failed);
+    }
+
+    [Fact]
+    public async Task SomeAgentsFailed_SummaryNamesThem()
+    {
+        var sub = await SeedSubmission();
+        _ai.Setup(a => a.ReviewCodeAsync(It.IsAny<IReadOnlyList<CodeFileInput>>(), It.IsAny<CancellationToken>()))
+           .ReturnsAsync(new ReviewerResult(ReviewStatus.Success, [], "fine")
+           {
+               AgentResults =
+               [
+                   new AgentReviewResult("Bug", ReviewStatus.Success, "fine", 0),
+                   new AgentReviewResult("Security", ReviewStatus.Failed, null, 0),
+               ]
+           });
+
+        await _consumer.Consume(FakeConsumeContext.For(new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow)));
+
+        _db.Reviews.Single().Summary.Should().Be("fine\n\nThese reviewers failed, so their checks are missing: Security");
     }
 }

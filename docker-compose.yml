@@ -9,7 +9,7 @@ services:
       POSTGRES_USER:     roaster
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -27,8 +27,8 @@ services:
       RABBITMQ_DEFAULT_USER: guest
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     networks:
       - roaster-net
     volumes:
@@ -78,7 +78,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.api
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       ConnectionStrings__Postgres: >-
         Host=postgres;Database=roaster;Username=roaster;Password=${POSTGRES_PASSWORD:-changeme}
@@ -105,7 +105,7 @@ services:
       context: .
       dockerfile: docker/Dockerfile.frontend
     ports:
-      - "5094:80"
+      - "127.0.0.1:5094:80"
     networks:
       - roaster-net
     depends_on:

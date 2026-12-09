@@ -4,8 +4,8 @@
 //  FREE TO USE TO CONNECT THE WORLD
 /// </summary>
 using FluentAssertions;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.SemanticKernel.ChatCompletion;
 using Moq;
 using Roaster.Reviewer.Abstractions;
 using Roaster.Reviewer.Models;
@@ -19,7 +19,7 @@ public sealed class ReviewCodeAsyncTests
         [new("main.cs", "class A { }", "csharp")];
 
     private static AiReviewService BuildService(params IReviewAgent[] agents)
-        => new(agents, Mock.Of<IChatCompletionService>(), NullLogger<AiReviewService>.Instance);
+        => new(agents, Mock.Of<IChatClient>(), new ChatOptions(), NullLogger<AiReviewService>.Instance);
 
     private static ReviewerResult Success(params AiLineComment[] comments)
         => new(ReviewStatus.Success, [.. comments], "summary");

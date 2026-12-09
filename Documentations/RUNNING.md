@@ -19,9 +19,9 @@ Ollama must be running and have the model pulled before the Consumer can review.
 # Check if already running (expects "Ollama is running"):
 curl http://localhost:11434/
 
-# Start it (foreground, or backgrounded), with a larger context window — see note below:
-OLLAMA_CONTEXT_LENGTH=8192 ollama serve
-#   background: OLLAMA_CONTEXT_LENGTH=8192 ollama serve &> /tmp/ollama.log &
+# Start it (foreground, or backgrounded):
+ollama serve
+#   background: ollama serve &> /tmp/ollama.log &
 
 # Pull the default model (one-time, ~4.7 GB):
 ollama pull qwen2.5-coder:7b
@@ -30,12 +30,9 @@ ollama list          # verify it appears
 # Stop: Ctrl+C (foreground) or `pkill ollama` (background)
 ```
 
-> **Context window.** Ollama defaults to a 4096-token context (`num_ctx`), shared by the
-> prompt + all submitted code + the response. The multi-agent reviewer sends every file to
-> each agent, so on multi-file submissions the default silently truncates the oldest input
-> (your code/instructions) instead of erroring. Set `OLLAMA_CONTEXT_LENGTH=8192` on the
-> Ollama host to give reviews headroom. (Server-level knob — the SK Ollama connector cannot
-> set `num_ctx` per request. A Modelfile `PARAMETER num_ctx` overrides it.)
+> **Context window.** The prompt, all submitted code and the response share one context
+> window, and Ollama silently drops input that doesn't fit. The reviewer requests 8192 tokens
+> on every call; raise it with `Ollama__ContextLength` for large submissions (uses more memory).
 
 ### Switching the model
 
@@ -52,8 +49,8 @@ OLLAMA_MODEL=qwen2.5-coder:3b make up     # or set OLLAMA_MODEL in a .env file
 | `qwen2.5-coder:3b` | ~2.0 GB | Lighter — lower memory, weaker reviews |
 | `deepseek-coder-v2:16b` | ~9.1 GB | Highest quality, needs 16 GB+ |
 
-> Reviewer **sampling** (temperature, max output tokens) is set in code via
-> `Ollama:Temperature` / `Ollama:MaxOutputTokens` — see [BACKEND.md](BACKEND.md).
+> Reviewer **settings** come from configuration: `Ollama:Temperature`,
+> `Ollama:MaxOutputTokens` and `Ollama:ContextLength` — see [BACKEND.md](BACKEND.md).
 
 ---
 
@@ -170,6 +167,7 @@ separator maps to nested JSON keys (ASP.NET Core convention).
 | `RabbitMQ__Uri` | *(set in compose)* | RabbitMQ URI |
 | `Ollama__Endpoint` | `http://host.docker.internal:11434` | Ollama server URL |
 | `Ollama__ModelId` | `qwen2.5-coder:7b-instruct-q4_K_M` | Model to use for code review (overridable via `OLLAMA_MODEL`) |
+| `Ollama__ContextLength` | `8192` | Context window in tokens |
 
 ### Frontend
 

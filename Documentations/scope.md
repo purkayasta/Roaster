@@ -48,7 +48,7 @@ The primary use case is solo or small-team development where getting fast, async
 | Frontend | Blazor WebAssembly (.NET 11), MudBlazor 9.15, BlazorMonaco 3.5 |
 | API | ASP.NET Core 11 Minimal APIs |
 | Background workers | MassTransit 8 + RabbitMQ |
-| AI integration | Semantic Kernel 1.83.0 + Ollama (`qwen2.5-coder:7b`) |
+| AI integration | Microsoft.Extensions.AI + OllamaSharp + Ollama (`qwen2.5-coder:7b`) |
 | Database | PostgreSQL 17 via EF Core 11 + Npgsql |
 | Migrations | DbUp 7 |
 | Tests | xUnit, Moq, FluentAssertions |

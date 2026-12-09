@@ -4,11 +4,9 @@
 //  FREE TO USE TO CONNECT THE WORLD
 /// </summary>
 using FluentAssertions;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.SemanticKernel;
-using Microsoft.SemanticKernel.ChatCompletion;
 using Moq;
-using Roaster.Reviewer.Abstractions;
 using Roaster.Reviewer.Models;
 using Roaster.Reviewer.Services;
 
@@ -16,33 +14,24 @@ namespace Roaster.Reviewer.Tests;
 
 public sealed class ReplyToThreadAsyncTests
 {
-    private static AiReviewService BuildService(
-        Mock<IChatCompletionService> chatMock)
-        => new([], chatMock.Object, NullLogger<AiReviewService>.Instance);
+    private List<ChatMessage> _messages = [];
+    private ChatOptions? _options;
 
-    private static void SetupChatReply(Mock<IChatCompletionService> mock, string reply)
+    private AiReviewService BuildService(ChatOptions? replyOptions = null)
     {
-        var content = new ChatMessageContent(AuthorRole.Assistant, reply);
-        mock.Setup(c => c.GetChatMessageContentsAsync(
-                It.IsAny<ChatHistory>(),
-                It.IsAny<PromptExecutionSettings?>(),
-                It.IsAny<Kernel?>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync([content]);
+        var mock = new Mock<IChatClient>();
+        mock.Setup(c => c.GetResponseAsync(
+                It.IsAny<IEnumerable<ChatMessage>>(), It.IsAny<ChatOptions?>(), It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<ChatMessage>, ChatOptions?, CancellationToken>(
+                (m, o, _) => (_messages, _options) = ([.. m], o))
+            .ReturnsAsync(new ChatResponse(new ChatMessage(ChatRole.Assistant, "reply")));
+
+        return new AiReviewService([], mock.Object, replyOptions ?? new ChatOptions(), NullLogger<AiReviewService>.Instance);
     }
 
     [Fact]
     public async Task HistoryIsReplayedInChronologicalOrder()
     {
-        ChatHistory? captured = null;
-        var mock = new Mock<IChatCompletionService>();
-        mock.Setup(c => c.GetChatMessageContentsAsync(
-                It.IsAny<ChatHistory>(), null, null, default))
-            .Callback<ChatHistory, PromptExecutionSettings?, Kernel?, CancellationToken>(
-                (h, _, _, _) => captured = h)
-            .ReturnsAsync([new ChatMessageContent(AuthorRole.Assistant, "reply")]);
-
-        var service = BuildService(mock);
         var history = new List<AiChatMessage>
         {
             new("user",      "first user message"),
@@ -50,48 +39,56 @@ public sealed class ReplyToThreadAsyncTests
             new("user",      "second user message"),
         };
 
-        await service.ReplyToThreadAsync("code", "orig comment", history, "latest user message");
+        await BuildService().ReplyToThreadAsync("code", "orig comment", history, "latest user message");
 
-        // Last message added must be the latest user message
-        captured!.Last().Content.Should().Be("latest user message");
-        captured!.Last().Role.Should().Be(AuthorRole.User);
+        _messages.TakeLast(4).Select(m => m.Text).Should().Equal(
+            "first user message", "first ai reply", "second user message", "latest user message");
+        _messages.Last().Role.Should().Be(ChatRole.User);
+    }
+
+    [Fact]
+    public async Task SystemPromptComesFirst()
+    {
+        await BuildService().ReplyToThreadAsync("code", "comment", [], "new message");
+
+        _messages.First().Role.Should().Be(ChatRole.System);
     }
 
     [Fact]
     public async Task UserMessagesMappedToUserRole()
     {
-        ChatHistory? captured = null;
-        var mock = new Mock<IChatCompletionService>();
-        mock.Setup(c => c.GetChatMessageContentsAsync(
-                It.IsAny<ChatHistory>(), null, null, default))
-            .Callback<ChatHistory, PromptExecutionSettings?, Kernel?, CancellationToken>(
-                (h, _, _, _) => captured = h)
-            .ReturnsAsync([new ChatMessageContent(AuthorRole.Assistant, "ok")]);
-
-        var service = BuildService(mock);
         var history = new List<AiChatMessage> { new("user", "user says hi") };
 
-        await service.ReplyToThreadAsync("code", "comment", history, "new message");
+        await BuildService().ReplyToThreadAsync("code", "comment", history, "new message");
 
-        captured!.Should().Contain(m => m.Role == AuthorRole.User && m.Content == "user says hi");
+        _messages.Should().Contain(m => m.Role == ChatRole.User && m.Text == "user says hi");
     }
 
     [Fact]
     public async Task AiMessagesMappedToAssistantRole()
     {
-        ChatHistory? captured = null;
-        var mock = new Mock<IChatCompletionService>();
-        mock.Setup(c => c.GetChatMessageContentsAsync(
-                It.IsAny<ChatHistory>(), null, null, default))
-            .Callback<ChatHistory, PromptExecutionSettings?, Kernel?, CancellationToken>(
-                (h, _, _, _) => captured = h)
-            .ReturnsAsync([new ChatMessageContent(AuthorRole.Assistant, "ok")]);
-
-        var service = BuildService(mock);
         var history = new List<AiChatMessage> { new("assistant", "ai said this") };
 
-        await service.ReplyToThreadAsync("code", "comment", history, "new message");
+        await BuildService().ReplyToThreadAsync("code", "comment", history, "new message");
 
-        captured!.Should().Contain(m => m.Role == AuthorRole.Assistant && m.Content == "ai said this");
+        _messages.Should().Contain(m => m.Role == ChatRole.Assistant && m.Text == "ai said this");
+    }
+
+    [Fact]
+    public async Task ConfiguredOptionsAreSent()
+    {
+        var options = new ChatOptions { Temperature = 0.7f };
+
+        await BuildService(options).ReplyToThreadAsync("code", "comment", [], "new message");
+
+        _options.Should().BeSameAs(options);
+    }
+
+    [Fact]
+    public async Task ReturnsModelText()
+    {
+        var reply = await BuildService().ReplyToThreadAsync("code", "comment", [], "new message");
+
+        reply.Should().Be("reply");
     }
 }

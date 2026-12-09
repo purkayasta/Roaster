@@ -4,8 +4,6 @@
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <!-- Suppress experimental/obsolete diagnostics from SK Ollama alpha connector -->
-    <NoWarn>$(NoWarn);SKEXP0070;CS0618</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -14,8 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.SemanticKernel" Version="1.83.0" />
-    <PackageReference Include="Microsoft.SemanticKernel.Connectors.Ollama" Version="1.83.0-alpha" />
+    <PackageReference Include="OllamaSharp" Version="5.5.2" />
   </ItemGroup>
 
 </Project>

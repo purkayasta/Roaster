@@ -65,3 +65,6 @@ wwwroot/css/app.css.map
 *.bak
 *.swp
 *~
+
+# C# Dev Kit language service cache
+*.lscache

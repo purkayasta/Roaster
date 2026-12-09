@@ -10,11 +10,10 @@ Website: https://purkayasta.github.io/Roaster/
 
 ```mermaid
 flowchart LR
-    A[Edit Markdown] --> B[Open a pull request]
-    B --> C{Docs check passes?}
-    C -- no --> A
-    C -- yes --> D[Merge to main]
-    D --> E([Website updates by itself])
+    A[Edit Markdown] --> B[Merge to main]
+    B --> C{Docs build passes?}
+    C -- yes --> D([Website updates by itself])
+    C -- no --> E[Website stays as it was. Fix and merge again]
 ```
 
 ## 📄 Which files are on the website
@@ -25,6 +24,8 @@ flowchart LR
 | `Documentations/SYSTEM-DESIGN.md` | System design |
 | `Documentations/API.md` | API reference |
 | `Documentations/WRITING-DOCS.md` | Writing docs |
+
+Nothing runs on pull requests. To catch mistakes early, [run the check on your machine](#-see-the-website-on-your-machine) before you merge.
 
 ## ➕ Add a new page
 
@@ -37,12 +38,12 @@ nav:
   - Deploy: Documentations/DEPLOY.md
 ```
 
-If you forget step 3, the docs check fails and tells you.
+If you forget step 3, the docs build fails and tells you.
 
 ## 📏 Rules
 
 1. **Use very easy English.** Short sentences. Write for a developer who is new here.
-2. **No HTML.** Plain Markdown only, in text and in diagrams. CI checks this.
+2. **No HTML.** Plain Markdown only, in text and in diagrams. The docs build checks this.
 3. **Draw diagrams with Mermaid**, in a code block marked `mermaid`.
 4. **Link to other pages with relative paths**, like `[API](API.md)`. These work on GitHub and on the website.
 5. **Link to source code with the full GitHub address.** Source files are not on the website.
@@ -74,13 +75,13 @@ make docs
 
 Open http://127.0.0.1:8000/Roaster/. The page reloads when you save.
 
-To run the same check as CI:
+To run the same check as the docs build:
 
 ```bash
 mkdocs build --strict -f website/mkdocs.yml
 ```
 
-## 🚑 The docs check failed
+## 🚑 The docs build failed
 
 | Message says | Fix |
 |---|---|
@@ -89,4 +90,4 @@ mkdocs build --strict -f website/mkdocs.yml
 | `not included in the "nav" configuration` | Add the page to `nav:` in `website/mkdocs.yml` |
 | `HTML is not allowed` | Replace the HTML with plain Markdown |
 
-A broken diagram does **not** fail the check. Look at your diagram in the GitHub preview or on your machine.
+A broken diagram does **not** fail the build. Look at your diagram in the GitHub preview or on your machine.

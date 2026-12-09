@@ -11,49 +11,65 @@ docs_dir: pages
 site_dir: _site
 
 nav:
-  - Home: README.md
+  - Overview: README.md
   - System design: Documentations/SYSTEM-DESIGN.md
-  - API reference: Documentations/API.md
-  - Writing docs: Documentations/WRITING-DOCS.md
+  - API: Documentations/API.md
+
+# repo-only page for contributors
+exclude_docs: |
+  Documentations/WRITING-DOCS.md
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/icons.js
 
 theme:
   name: material
   icon:
     logo: material/fire
   favicon: https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.png
+  font:
+    text: Geist
+    code: Geist Mono
   features:
     - navigation.tabs
     - navigation.top
     - toc.follow
     - content.code.copy
-    - content.action.edit
     - search.highlight
     - search.suggest
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: deep orange
-      accent: deep orange
+      primary: custom
+      accent: custom
       toggle:
         icon: material/weather-night
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: deep orange
-      accent: deep orange
+      primary: custom
+      accent: custom
       toggle:
         icon: material/weather-sunny
         name: Switch to light mode
 
 markdown_extensions:
   - tables
+  - attr_list
   - toc:
+      title: On this page
       permalink: true
       # same #anchors as GitHub, so one link works in both places
       slugify: !!python/object/apply:pymdownx.slugs.slugify
         kwds:
           case: lower
-  - pymdownx.highlight
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+      pygments_lang_class: true
   - pymdownx.superfences:
       custom_fences:
         - name: mermaid

@@ -14,7 +14,7 @@ Detailed documentation lives in `Documentations/`:
 `Roaster.slnx` at the repo root — three solution folders:
 
 - **Backend/** — `Roaster.Api`, `Roaster.Consumer`, `Roaster.Reviewer`, `Roaster.Data`, `Roaster.Contracts`, `Roaster.Migration`
-- **Frontend/** — `Roaster.Editor` (Blazor WASM, .NET 10)
+- **Frontend/** — `Roaster.Editor` (Blazor WASM, .NET 11)
 - **Tests/** — `Roaster.Api.Tests`, `Roaster.Consumer.Tests`, `Roaster.Data.Tests`, `Roaster.Reviewer.Tests`
 
 Source in `src/`, tests in `tests/`.
@@ -68,7 +68,7 @@ All Docker images use alpine variants for minimal size. Ollama model is configur
 
 **Multi-agent review.** `AiReviewService.ReviewCodeAsync` runs three specialized agents **sequentially** — Security, Bug, Syntax — each behind the `IReviewAgent` seam (today `ChatReviewAgent` over Semantic Kernel; the seam keeps a future move to Microsoft Agent Framework a one-file swap). Every agent gets all files in one message; when >1 file is submitted, a manifest primes cross-file reasoning. Comments are tagged with their agent (`[Security] …`), concatenated into one `ReviewerResult`, and de-duped downstream by `CodeReviewService`'s group-by `(file, line)`. A review fails only if **all three** agents fail to parse. All prompts carry a roasting tone (embedded `Prompts/*.txt`).
 
-**Key tech:** ASP.NET Core 10 (Minimal APIs) · EF Core 10 + Npgsql (Postgres 17-alpine) · MassTransit 8 + RabbitMQ · Semantic Kernel 1.74.0 + Ollama (`qwen2.5-coder:7b`) · Blazor WASM 10 · MudBlazor 9.4 · BlazorMonaco 3.4 · DbUp 7.
+**Key tech:** ASP.NET Core 11 (Minimal APIs) · EF Core 11 + Npgsql (Postgres 17-alpine) · MassTransit 8 + RabbitMQ · Semantic Kernel 1.83.0 + Ollama (`qwen2.5-coder:7b`) · Blazor WASM 11 · MudBlazor 9.15 · BlazorMonaco 3.5 · DbUp 7.
 
 **JSONB columns:** `Submission.Payload` (code + language), `Review.Comments` (line comments array), `Event.Metadata`.
 
@@ -86,7 +86,7 @@ All Docker images use alpine variants for minimal size. Ollama model is configur
 
 **Backend services:** `Roaster.Api` has a `Services/` folder with one service per resource. All business logic lives there; endpoints are thin wrappers that return `ServiceResult<T>` directly (it implements `IResult`).
 
-**Tests:** xUnit + Moq + FluentAssertions. Api tests use `WebApplicationFactory` + EF InMemory + mocked `IPublishEndpoint`. Consumer tests use `FakeConsumeContext`. No real broker or database needed for tests.
+**Tests:** xUnit + Moq + FluentAssertions. Api tests use `WebApplicationFactory` + EF Core SQLite in-memory + mocked `IPublishEndpoint`. Consumer tests use `FakeConsumeContext`. No real broker or database needed for tests.
 
 ---
 

@@ -12,10 +12,15 @@ namespace Roaster.Data.Tests;
 
 public sealed class EfConfigurationTests
 {
-    private static RoasterDbContext BuildDb() =>
-        new(new DbContextOptionsBuilder<RoasterDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+    private static RoasterDbContext BuildDb()
+    {
+        var db = new RoasterDbContext(new DbContextOptionsBuilder<RoasterDbContext>()
+            .UseSqlite("DataSource=:memory:")
             .Options);
+        db.Database.OpenConnection(); // the in-memory database lives as long as the connection
+        db.Database.EnsureCreated();
+        return db;
+    }
 
     [Fact]
     public void Submission_Status_IsStoredAsInt()
@@ -35,11 +40,11 @@ public sealed class EfConfigurationTests
     {
         using var db = BuildDb();
         var entityType = db.Model.FindEntityType(typeof(Review))!;
-        var nav = entityType.FindNavigation(nameof(Review.Comments));
+        var comments = entityType.FindComplexProperty(nameof(Review.Comments));
 
-        // ToJson() makes Comments an owned navigation stored as JSON
-        nav.Should().NotBeNull();
-        nav!.ForeignKey.DeclaringEntityType.IsOwned().Should().BeTrue();
+        comments.Should().NotBeNull();
+        comments!.IsCollection.Should().BeTrue();
+        comments.ComplexType.IsMappedToJson().Should().BeTrue();
     }
 
     [Fact]

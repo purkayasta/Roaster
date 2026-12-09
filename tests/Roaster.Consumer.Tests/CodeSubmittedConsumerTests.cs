@@ -32,9 +32,11 @@ public sealed class ReviewProcessorTests : IDisposable
     public ReviewProcessorTests()
     {
         var options = new DbContextOptionsBuilder<RoasterDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString())
+            .UseSqlite("DataSource=:memory:")
             .Options;
         _db = new RoasterDbContext(options);
+        _db.Database.OpenConnection(); // the in-memory database lives as long as the connection
+        _db.Database.EnsureCreated();
         _publisher = new Mock<IPublishEndpoint>();
         _ai = new Mock<IAiReviewService>();
 

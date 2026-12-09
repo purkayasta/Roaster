@@ -6,12 +6,12 @@
 |---|---|---|
 | **Roaster.Api** | Web | HTTP endpoints, service layer, validation, middleware, publishes events |
 | **Roaster.Consumer** | Worker | Consumes RabbitMQ messages, orchestrates review flow |
-| **Roaster.Reviewer** | Class Library | `IAiReviewService` — three sequential `IReviewAgent`s (Security, Bug, Syntax) on Semantic Kernel 1.74.0 + Ollama connector (alpha) |
+| **Roaster.Reviewer** | Class Library | `IAiReviewService` — three sequential `IReviewAgent`s (Security, Bug, Syntax) on Semantic Kernel 1.83.0 + Ollama connector (alpha) |
 | **Roaster.Data** | Class Library | EF Core `RoasterDbContext`, entity configs, no migrations |
 | **Roaster.Contracts** | Class Library | Shared events and DTOs; no external dependencies |
 | **Roaster.Migration** | Console App | DbUp 7.0.1; runs `Scripts/Tables/*.sql` then `Scripts/Indexes/*.sql` |
 
-All projects target **.NET 10**.
+All projects target **.NET 11**.
 
 ---
 
@@ -139,8 +139,8 @@ OpenAPI/Scalar UI: `/scalar/v1` (development only).
 
 **Service layer.** `Roaster.Api` has a `Services/` folder with one service per resource (`SessionService`, `SubmissionService`, `ReviewService`, `ThreadService`, `EventService`). All business logic and DB access lives in the services. Endpoints are thin — they call one service method and return the result directly. Services return `ServiceResult<T>` (or non-generic `ServiceResult` for void operations), which implements `IResult` so endpoints can `return await service.XxxAsync(...)` without any manual status mapping. The only exception is endpoints that need a custom HTTP response code (e.g. `AcceptedAtRoute`) — they check `result.Status` once before overriding.
 
-**JSONB owned types.**
-- `Submission.Payload` → `CodePayload { Content, Language }` — single JSONB column
+**JSONB columns.** The collections are mapped as complex types (`ComplexCollection(...).ToJson()`).
+- `Submission.Payloads` → `List<Payload>` (`FileName`, `Content`, `Language`) — JSONB array
 - `Review.Comments` → `List<ReviewLineComment>` — JSONB array
 - `Event.Metadata` — JSONB for arbitrary event context
 
@@ -187,9 +187,9 @@ OpenAPI/Scalar UI: `/scalar/v1` (development only).
 
 ## Test Conventions
 
-All test projects use **xUnit 2.9.3 + Moq 4.20.72 + FluentAssertions 6.12.1**.
+All test projects use **xUnit 2.9.3 + Moq 4.21.0 + FluentAssertions 7.2.2**.
 
-- `Roaster.Api.Tests` — `WebApplicationFactory<Program>` (`ApiFactory`); swaps DbContext to EF InMemory, mocks `IPublishEndpoint`. InMemory root is shared across scopes so HTTP request scopes can read test-setup data.
-- `Roaster.Consumer.Tests` — per-test Guid-keyed InMemory DbContext, `FakeConsumeContext` helper, mocks `IAiReviewService` and `IPublishEndpoint`.
+- `Roaster.Api.Tests` — `WebApplicationFactory<Program>` (`ApiFactory`); swaps DbContext to SQLite in-memory, mocks `IPublishEndpoint`. One open connection is shared across scopes so HTTP request scopes can read test-setup data.
+- `Roaster.Consumer.Tests` — per-test SQLite in-memory DbContext, `FakeConsumeContext` helper, mocks `IAiReviewService` and `IPublishEndpoint`.
 - `Roaster.Reviewer.Tests` — unit tests for `ReviewResponseParser` (malformed JSON, markdown, conversation-history building).
-- `Roaster.Data.Tests` — EF configuration tests (FK cascade rules, owned-type mapping, enum conversions, `UpdatedAt` behavior).
+- `Roaster.Data.Tests` — EF configuration tests (FK cascade rules, JSON complex-collection mapping, enum conversions, `UpdatedAt` behavior).

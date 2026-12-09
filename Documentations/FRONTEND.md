@@ -1,6 +1,6 @@
 # Frontend Architecture (Roaster.Editor)
 
-**Blazor WebAssembly** (.NET 10) running entirely in the browser.
+**Blazor WebAssembly** (.NET 11) running entirely in the browser.
 
 **Startup:** `wwwroot/index.html` → Blazor runtime → `Program.cs` → `App.razor` (router) → `Layout/MainLayout.razor`.
 

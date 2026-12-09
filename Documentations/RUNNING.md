@@ -5,7 +5,7 @@ internals see [BACKEND.md](BACKEND.md); for the frontend see [FRONTEND.md](FRONT
 
 ## Prerequisites
 
-- .NET 10 SDK
+- .NET 11 SDK
 - Docker (for Postgres, RabbitMQ — or run them natively)
 - [Ollama](https://ollama.com/) installed **natively** (runs outside Docker so it can use the GPU / Apple Silicon Metal; Docker can't access the GPU)
 

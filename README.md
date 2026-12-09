@@ -20,8 +20,8 @@ Roaster is an AI-powered code review tool that gives you brutally honest, inline
 
 | Layer | Technology |
 |---|---|
-| Frontend | Blazor WebAssembly (.NET 10), Monaco Editor, MudBlazor |
-| API | ASP.NET Core Minimal API (.NET 10) |
+| Frontend | Blazor WebAssembly (.NET 11), Monaco Editor, MudBlazor |
+| API | ASP.NET Core Minimal API (.NET 11) |
 | Worker | .NET Worker Service with MassTransit |
 | AI | Ollama (local LLM, runs natively on your machine) |
 | Broker | RabbitMQ |

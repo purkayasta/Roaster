@@ -1,12 +1,8 @@
-# 🔌 Roaster API
-
-[🏠 Home](../README.md) · [🏗️ System Design](SYSTEM-DESIGN.md) · [🚀 How to run](../README.md#-quick-start)
+# Roaster API
 
 This page explains every endpoint of the backend (`Roaster.Api`): what it does, what you send, what you get back, and what happens behind it.
 
----
-
-## 📍 Basics
+## Basics
 
 | Thing | Value |
 |---|---|
@@ -19,7 +15,7 @@ This page explains every endpoint of the backend (`Roaster.Api`): what it does, 
 
 You can send an `X-Correlation-Id` header (a GUID). The API puts it in its logs and sends it back. If you don't send one, the API makes one.
 
-## 🧠 Four words you need
+## Four words you need
 
 | Word | Meaning |
 |---|---|
@@ -28,7 +24,7 @@ You can send an `X-Correlation-Id` header (a GUID). The API puts it in its logs 
 | **Review** | The AI's answer: a summary and comments on lines. |
 | **Thread** | A chat under one comment: you reply, the AI replies back. |
 
-## 🗺️ All endpoints
+## All endpoints
 
 | Method | Path | What it does |
 |---|---|---|
@@ -45,7 +41,7 @@ You can send an `X-Correlation-Id` header (a GUID). The API puts it in its logs 
 | `GET` | [`/api/events`](#11-read-the-event-log) | Read the history of what happened |
 | `GET` | [`/health`](#12-health-check) | Is the API healthy? |
 
-## 🚶 The normal order of calls
+## The normal order of calls
 
 The review takes time, so the API does not make you wait. It says "got it" and you ask again later. This is called **polling**.
 
@@ -71,9 +67,7 @@ sequenceDiagram
     end
 ```
 
----
-
-## 📁 Sessions
+## Sessions
 
 ### 1. Create a session
 
@@ -85,7 +79,7 @@ sequenceDiagram
 
 | Field | Required | Rules |
 |---|---|---|
-| `name` | ✅ | 1 to 255 characters |
+| `name` | yes | 1 to 255 characters |
 | `isMultiFile` | no | `true` shows file tabs in the editor. Default `false` |
 
 **201 Created**
@@ -169,9 +163,7 @@ This is a **soft delete**: the row stays in the database with `IsActive = false`
 | `204` | Deleted |
 | `404` | No session with this id |
 
----
-
-## 📤 Submissions
+## Submissions
 
 ### 5. Submit code for review
 
@@ -188,11 +180,11 @@ This is a **soft delete**: the row stays in the database with `IsActive = false`
 
 | Field | Required | Rules |
 |---|---|---|
-| `sessionId` | ✅ | Must be an existing session |
-| `files` | ✅ | At least 1 file |
-| `files[].fileName` | ✅ | Any text |
-| `files[].content` | ✅ | 1 to 50,000 characters |
-| `files[].language` | ✅ | `csharp`, `javascript`, `typescript`, `python`, `java`, `go`, `rust`, `cpp`, `sql`, `json` |
+| `sessionId` | yes | Must be an existing session |
+| `files` | yes | At least 1 file |
+| `files[].fileName` | yes | Any text |
+| `files[].content` | yes | 1 to 50,000 characters |
+| `files[].language` | yes | `csharp`, `javascript`, `typescript`, `python`, `java`, `go`, `rust`, `cpp`, `sql`, `json` |
 
 **202 Accepted** (the `Location` header points to the new submission)
 
@@ -244,9 +236,7 @@ within 10 seconds?`"}
 | `Completed` | Review is ready |
 | `Failed` | Something broke. See the [event log](#11-read-the-event-log) |
 
----
-
-## 📝 Review
+## Review
 
 ### 7. Get the review
 
@@ -287,9 +277,7 @@ This is the endpoint you poll.
 - If two reviewers comment on the same line, you get **one** comment with both texts.
 - `threadId` is `null` until someone replies to or resolves that comment.
 
----
-
-## 💬 Threads
+## Threads
 
 A comment is identified by **line number + file name**. That is why `fileName` is a required query value below.
 
@@ -342,9 +330,7 @@ No body. Works even if nobody replied yet.
 | `204` | Marked as resolved |
 | `404` | Review or comment not found |
 
----
-
-## 📜 Events
+## Events
 
 ### 11. Read the event log
 
@@ -386,9 +372,7 @@ No body. Works even if nobody replied yet.
 
 **404** if you filter by a `sessionId` that does not exist.
 
----
-
-## ❤️ Health
+## Health
 
 ### 12. Health check
 
@@ -401,9 +385,7 @@ No body. Works even if nobody replied yet.
 
 It does **not** check Ollama.
 
----
-
-## 🧪 Try it with curl
+## Try it with curl
 
 ```bash
 API=http://localhost:8080

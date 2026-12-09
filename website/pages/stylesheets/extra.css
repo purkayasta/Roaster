@@ -167,6 +167,7 @@
 /* ---------- code blocks: look like an editor window ---------- */
 
 :root,
+[data-md-color-scheme="default"],
 [data-md-color-scheme="slate"] {
   --md-code-bg-color: #18181b;
   --md-code-fg-color: #e4e4e7;
@@ -204,18 +205,14 @@
 .md-typeset .highlighttable {
   margin: 0;
 }
-.md-typeset .highlight code {
-  font-size: 0.72rem;
-  line-height: 1.7;
-}
 
 /* title bar: three dots + file name as the active tab */
 .md-typeset .highlight span.filename {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 0;
   margin: 0;
-  padding: 0 0 0 4.2em;
+  padding: 0.7em 1em 0.7em 5.4em;
   min-height: 2.4em;
   background-color: var(--roaster-zinc-2);
   border: none;

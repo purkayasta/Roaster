@@ -212,11 +212,14 @@ This is a **soft delete**: the row stays in the database with `IsActive = false`
 flowchart TD
     A[Request arrives] --> B{Session exists?}
     B -- no --> E404[404]
-    B -- yes --> C{A review already running<br/>for this session?}
+    B -- yes --> C{"`A review already running
+for this session?`"}
     C -- yes --> E409[409]
     C -- no --> D[Remove hidden control characters from code]
-    D --> F[(Save submission + 'Submitted' event<br/>in one transaction)]
-    F --> G{Send message to RabbitMQ<br/>within 10 seconds?}
+    D --> F[("`Save submission + 'Submitted' event
+in one transaction`")]
+    F --> G{"`Send message to RabbitMQ
+within 10 seconds?`"}
     G -- no --> H[Mark submission Failed] --> E500[500]
     G -- yes --> I[202 Accepted]
 ```

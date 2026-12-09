@@ -1,0 +1,71 @@
+# Docs site. How to write pages: Documentations/WRITING-DOCS.md
+site_name: Roaster
+site_description: An AI code reviewer that runs on your own machine.
+site_url: https://purkayasta.github.io/Roaster/
+repo_url: https://github.com/purkayasta/Roaster
+repo_name: purkayasta/Roaster
+edit_uri: edit/main/
+
+# pages/ holds only links to the real files, so nothing is copied
+docs_dir: pages
+site_dir: _site
+
+nav:
+  - Home: README.md
+  - System design: Documentations/SYSTEM-DESIGN.md
+  - API reference: Documentations/API.md
+  - Writing docs: Documentations/WRITING-DOCS.md
+
+theme:
+  name: material
+  icon:
+    logo: material/fire
+  favicon: https://fonts.gstatic.com/s/e/notoemoji/latest/1f525/512.png
+  features:
+    - navigation.tabs
+    - navigation.top
+    - toc.follow
+    - content.code.copy
+    - content.action.edit
+    - search.highlight
+    - search.suggest
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: deep orange
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+markdown_extensions:
+  - tables
+  - toc:
+      permalink: true
+      # same #anchors as GitHub, so one link works in both places
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds:
+          case: lower
+  - pymdownx.highlight
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+# with --strict, any of these fails the build
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+    unrecognized_links: warn

@@ -11,8 +11,9 @@ Read the matching doc before changing that area:
 | Endpoints, request/response shapes, status codes | [Documentations/API.md](Documentations/API.md) |
 | Data flow, queues, retries, AI agents, database, frontend, Docker | [Documentations/SYSTEM-DESIGN.md](Documentations/SYSTEM-DESIGN.md) |
 | Setup, run commands, config values | [README.md](README.md) |
+| Any Markdown doc or the docs website | [Documentations/WRITING-DOCS.md](Documentations/WRITING-DOCS.md) |
 
-**Keep them true.** A change to behaviour, an endpoint, a message, the schema or a config value updates the matching doc (and its mermaid diagram) in the same change. Docs are written in very easy English for developers.
+**Keep them true.** A change to behaviour, an endpoint, a message, the schema or a config value updates the matching doc (and its mermaid diagram) in the same change. Docs are written in very easy English for developers. **No HTML in Markdown**, including inside mermaid diagrams.
 
 ---
 

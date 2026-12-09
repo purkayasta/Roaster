@@ -68,3 +68,7 @@ wwwroot/css/app.css.map
 
 # C# Dev Kit language service cache
 *.lscache
+
+# Docs site build output
+website/_site/
+.venv/

@@ -1,14 +1,10 @@
-<div align="center">
-
 # 🔥 Roaster 🔥
 
 ### Your code, lightly toasted. Or burnt. Depends on your code.
 
 An AI code reviewer that runs **on your own machine** and leaves brutally honest comments right on the guilty lines.
 
-[🚀 Quick start](#-quick-start) · [🏗️ System design](Documentations/SYSTEM-DESIGN.md) · [🔌 API reference](Documentations/API.md)
-
-</div>
+[🚀 Quick start](#-quick-start) · [🏗️ System design](Documentations/SYSTEM-DESIGN.md) · [🔌 API reference](Documentations/API.md) · [🌐 Docs website](https://purkayasta.github.io/Roaster/)
 
 ---
 
@@ -40,6 +36,7 @@ flowchart LR
 |:---:|---|---|
 | 🏗️ | **[System design](Documentations/SYSTEM-DESIGN.md)** | How the parts work and talk to each other |
 | 🔌 | **[API reference](Documentations/API.md)** | What every endpoint does, with examples |
+| ✍️ | **[Writing docs](Documentations/WRITING-DOCS.md)** | How to edit the docs and the website |
 
 ---
 
@@ -127,8 +124,4 @@ tests/   Api · Consumer · Reviewer · Data
 docker/  Dockerfiles + nginx config
 ```
 
-<div align="center">
-
 **Be brave. Hit Roast Me.** 🔥
-
-</div>

@@ -4,7 +4,7 @@
 
 How the pieces of Roaster work and how they talk to each other.
 
-**Contents:** [Big picture](#-the-big-picture) · [The parts](#-the-parts) · [Review flow](#-flow-1-reviewing-code) · [AI reviewers](#-inside-the-ai-review) · [Reply flow](#-flow-2-replying-to-a-comment) · [Queues](#-the-message-queues) · [Failures](#-when-things-go-wrong) · [Database](#️-the-database) · [Frontend](#️-the-frontend) · [Logs](#-logs-and-tracing) · [Docker](#-how-it-runs-in-docker) · [Limits](#-known-limits)
+**Contents:** [Big picture](#-the-big-picture) · [The parts](#-the-parts) · [Review flow](#-flow-1-reviewing-code) · [AI reviewers](#-inside-the-ai-review) · [Reply flow](#-flow-2-replying-to-a-comment) · [Queues](#-the-message-queues) · [Failures](#-when-things-go-wrong) · [Database](#-the-database) · [Frontend](#-the-frontend) · [Logs](#-logs-and-tracing) · [Docker](#-how-it-runs-in-docker) · [Limits](#-known-limits)
 
 ---
 
@@ -19,16 +19,20 @@ flowchart LR
     U([👩‍💻 You]) --> FE
 
     subgraph Browser
-        FE[Editor<br/>Blazor WebAssembly]
+        FE["`Editor
+Blazor WebAssembly`"]
     end
 
-    FE -- "HTTP + JSON" --> API[API<br/>ASP.NET Core]
+    FE -- "HTTP + JSON" --> API["`API
+ASP.NET Core`"]
     API -- "read / write" --> DB[(PostgreSQL)]
     API -- "publish message" --> MQ[[RabbitMQ]]
-    MQ -- "deliver message" --> CON[Consumer<br/>.NET worker]
+    MQ -- "deliver message" --> CON["`Consumer
+.NET worker`"]
     CON -- "read / write" --> DB
     CON -- "uses" --> REV[Reviewer library]
-    REV -- "HTTP" --> OL[🤖 Ollama<br/>local AI model]
+    REV -- "HTTP" --> OL["`🤖 Ollama
+local AI model`"]
 ```
 
 Two things to remember:
@@ -133,13 +137,19 @@ One big "review everything" prompt gives weak results on a small model. So Roast
 
 ```mermaid
 flowchart TD
-    F[Your files] --> M[Build one message<br/>with line numbers on every line]
-    M --> S["🔒 Security agent<br/>injection, secrets, weak crypto"]
-    S --> BU["🐛 Bug agent<br/>crashes, wrong logic"]
-    BU --> SY["✨ Syntax agent<br/>code quality and style"]
+    F[Your files] --> M["`Build one message
+with line numbers on every line`"]
+    M --> S["`🔒 Security agent
+injection, secrets, weak crypto`"]
+    S --> BU["`🐛 Bug agent
+crashes, wrong logic`"]
+    BU --> SY["`✨ Syntax agent
+code quality and style`"]
     SY --> P[Read each JSON answer]
-    P --> T["Tag comments<br/>[Security] [Bug] [Syntax]"]
-    T --> MERGE[Merge comments on the same file and line<br/>highest severity wins]
+    P --> T["`Tag comments
+[Security] [Bug] [Syntax]`"]
+    T --> MERGE["`Merge comments on the same file and line
+highest severity wins`"]
     MERGE --> R[(Review)]
 ```
 
@@ -224,7 +234,7 @@ Every failed review attempt writes a `Failed` event with the error text. Check t
 
 ---
 
-## 🗄️ The database
+## 💾 The database
 
 PostgreSQL. Tables are created by the SQL scripts in `src/Roaster.Migration/Scripts/` (run by **DbUp**, each script only once). EF Core reads and writes the data but does **not** create tables.
 
@@ -302,7 +312,7 @@ erDiagram
 
 ---
 
-## 🖥️ The frontend
+## 💻 The frontend
 
 Blazor WebAssembly: C# that runs inside your browser. The UI uses **MudBlazor**, the code editor is **Monaco** (the VS Code editor) through **BlazorMonaco**.
 
@@ -314,10 +324,14 @@ Blazor WebAssembly: C# that runs inside your browser. The UI uses **MudBlazor**,
 
 ```mermaid
 flowchart TD
-    I[Index.razor<br/>Dashboard] --> SV[SessionView<br/>session table]
+    I["`Index.razor
+Dashboard`"] --> SV["`SessionView
+session table`"]
     I --> ND[NewSessionDialog]
-    S[Session.razor] --> CODE[Code<br/>editor, file tabs, submit, polling]
-    CODE --> COM[Comment<br/>one comment and its chat]
+    S[Session.razor] --> CODE["`Code
+editor, file tabs, submit, polling`"]
+    CODE --> COM["`Comment
+one comment and its chat`"]
     E[Events.razor] --> JV[JsonViewer]
 
     I -. uses .-> SS[SessionService]
@@ -352,12 +366,14 @@ flowchart LR
         OL[Ollama :11434]
         BR[Browser]
         subgraph Docker
-            FE[roaster-frontend<br/>nginx :5094]
+            FE["`roaster-frontend
+nginx :5094`"]
             API[roaster-api :8080]
             CON[roaster-consumer]
             PG[(postgres :5432)]
             MQ[[rabbitmq :5672 / :15672]]
-            MIG[migration<br/>runs once]
+            MIG["`migration
+runs once`"]
         end
     end
 

@@ -19,3 +19,7 @@ consumer:
 
 editor:
 	dotnet watch run --project src/Roaster.Editor
+
+# needs: pip install -r website/requirements.txt
+docs:
+	mkdocs serve -f website/mkdocs.yml

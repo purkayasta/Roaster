@@ -53,6 +53,10 @@ Open **http://localhost:5094**, create a session, paste code, press **Roast Me**
 
 Stop with `make down`.
 
+> **Want better roasts? Use a bigger model.** `qwen2.5-coder:3b` is small so it runs on most laptops, but it misses things and can get confused on long code. If your machine can handle it, pull a bigger model (for example `qwen2.5-coder:7b` or `qwen2.5-coder:14b`), set `OLLAMA_MODEL` to it, and raise `Ollama:ContextLength` so the model can read more code at once. See **Settings** below.
+>
+> **No Ollama, or model not pulled?** Open the **Health** page. It tells you if Ollama is not running, or which `ollama pull` command to run.
+
 | Service | Address |
 |---|---|
 | App | http://localhost:5094 |
@@ -99,12 +103,25 @@ Fine tuning for the Consumer (`appsettings.json`, or env vars like `Ollama__Temp
 | `Ollama:ContextLength` | `8192` | How much code the model can read at once (tokens) |
 | `Ollama:MaxOutputTokens` | not set | Limit on the answer length |
 
+**Picking a model.** Bigger models give better reviews and can read more code, but they need more memory and are slower.
+
+| Model | Good for |
+|---|---|
+| `qwen2.5-coder:3b` (default) | Small machines, short code, a quick try |
+| `qwen2.5-coder:7b` | Better results on most laptops with 16 GB RAM |
+| `qwen2.5-coder:14b` or bigger | Best results, if you have the memory (or a GPU) |
+
+With a bigger model, also raise `Ollama:ContextLength` (for example `16384` or `32768`), so it can read many files at once. Keep it within what the model supports. More context uses more memory.
+
 ## 🩺 Something broken?
 
 | Symptom | Try this |
 |---|---|
 | Anything | Open the **Health** page. It checks the database, the queue, the Consumer and Ollama, and says what to fix |
+| Health page says "Cannot reach Ollama" | Ollama is not installed or not running. Install it from [ollama.com](https://ollama.com/), then run `ollama serve` |
+| Health page says "Model ... is not pulled" | Run the `ollama pull ...` command it shows |
 | Review stays on "Processing" | Is Ollama running? `curl http://localhost:11434/` |
+| Reviews are shallow or miss obvious bugs | The small default model is the limit. Try a bigger model (see Picking a model) |
 | Review failed with `model ... not found` | Ollama does not have the model. Run `ollama pull qwen2.5-coder:3b`, or set `OLLAMA_MODEL` to a model from `ollama list` |
 | Review failed | Open the **Events** page and read the error. Is the model pulled? `ollama list` |
 | Start from zero | `docker compose down -v` (deletes all your data) |

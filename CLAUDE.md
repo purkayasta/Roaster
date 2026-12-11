@@ -65,7 +65,7 @@ make down           # tear down
 1. `make up` — start full stack in Docker (DB + RabbitMQ + migration + API + consumer + frontend)
 2. Or for local hot-reload: `make api` + `make consumer` + `make editor` (requires Docker infra already running)
 
-All Docker images use alpine variants for minimal size. Ollama model is configured via `OLLAMA_MODEL` env var (default: `qwen2.5-coder:7b-instruct-q4_K_M`).
+All Docker images use alpine variants for minimal size. Ollama model is configured via `OLLAMA_MODEL` env var (default: `qwen2.5-coder:3b`).
 
 ---
 
@@ -77,7 +77,7 @@ All Docker images use alpine variants for minimal size. Ollama model is configur
 
 **Multi-agent review.** `AiReviewService.ReviewCodeAsync` runs three specialized agents **sequentially** — Security, Bug, Syntax — each behind the `IReviewAgent` seam (today `ChatReviewAgent` over `Microsoft.Extensions.AI`'s `IChatClient`; the seam keeps a future move to Microsoft Agent Framework a one-file swap). Every agent gets all files in one message; when >1 file is submitted, a manifest primes cross-file reasoning. Comments are tagged with their agent (`[Security] …`), concatenated into one `ReviewerResult`, and de-duped downstream by `CodeReviewService`'s group-by `(file, line)`. A review fails only if **all three** agents fail to parse. All prompts carry a roasting tone (embedded `Prompts/*.txt`).
 
-**Key tech:** ASP.NET Core 11 (Minimal APIs) · EF Core 11 + Npgsql (Postgres 17-alpine) · MassTransit 8 + RabbitMQ · Microsoft.Extensions.AI + OllamaSharp 5.5 (`qwen2.5-coder:7b`) · Blazor WASM 11 · MudBlazor 9.15 · BlazorMonaco 3.5 · DbUp 7.
+**Key tech:** ASP.NET Core 11 (Minimal APIs) · EF Core 11 + Npgsql (Postgres 17-alpine) · MassTransit 8 + RabbitMQ · Microsoft.Extensions.AI + OllamaSharp 5.5 (`qwen2.5-coder:3b`) · Blazor WASM 11 · MudBlazor 9.15 · BlazorMonaco 3.5 · DbUp 7.
 
 **JSONB columns:** `Submission.Payload` (code + language), `Review.Comments` (line comments array), `Event.Metadata`.
 
@@ -87,7 +87,7 @@ All Docker images use alpine variants for minimal size. Ollama model is configur
 
 **Status enum (smallint):** 10=Submitted, 20=Processing, 30=Completed, 40=Failed.
 
-**Retry:** `ReviewProcessor` — exponential (3 attempts, 10 s–120 s). `ReplyProcessor` — fixed [3 s, 10 s, 30 s].
+**Retry:** `ReviewProcessor` — exponential (3 attempts, 10 s–120 s). `ReplyProcessor` — fixed [3 s, 10 s, 30 s]. Every failed AI call is wrapped in `AiServiceException` (caller, model, endpoint, Ollama's error text); `IsTransient = false` (e.g. 404 model not pulled) skips retries and fails at once. `OllamaErrorHandler` keeps Ollama's error body, which OllamaSharp drops.
 
 **Frontend:** Dashboard (`/`) lists sessions via `SessionView` (`MudDataGrid`). "New" button opens `NewSessionDialog`, calls `POST /api/sessions`, navigates to `/session/{id}`. All action handlers (new/edit/delete) live in `Index.razor`; child components emit `EventCallback<Guid>` only. `Session.razor` loads session detail and renders the Monaco editor (`Code.razor`, with file tabs for multi-file sessions) with language + theme dropdowns. Custom themes (e.g. Nord Dark) are JSON `EmbeddedResource` files registered by `ThemeFactory` once per app session.
 

@@ -187,11 +187,18 @@ public sealed class CodeReviewService(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Review failed for submission {Id}", msg.SubmissionId);
+            // A retry cannot fix some errors, like a missing model, so the review fails now.
+            var giveUp = isLastAttempt || ex is AiServiceException { IsTransient: false };
+
+            // The stack trace is logged once, when we give up. Retries log one line.
+            if (giveUp)
+                logger.LogError(ex, "Review failed for submission {Id}, giving up: {Error}", msg.SubmissionId, ex.Message);
+            else
+                logger.LogWarning("Review attempt failed for submission {Id}, will retry: {Error}", msg.SubmissionId, ex.Message);
 
             // Drop the unsaved changes that may have caused the failure.
             db.ChangeTracker.Clear();
-            if (isLastAttempt && await db.Submissions.FindAsync([msg.SubmissionId], ct) is { } failed)
+            if (giveUp && await db.Submissions.FindAsync([msg.SubmissionId], ct) is { } failed)
                 failed.Status = SubmissionStatus.Failed;
 
             db.Events.Add(new Event
@@ -200,7 +207,7 @@ public sealed class CodeReviewService(
                 SessionId = submission.SessionId,
                 EventType = EventType.Failed,
                 CorrelationId = msg.CorrelationId,
-                Metadata = JsonSerializer.Serialize(new { error = ex.Message }),
+                Metadata = FailureMetadata.From(ex, willRetry: !giveUp),
                 OccurredAt = DateTime.UtcNow
             });
             await db.SaveChangesAsync(ct);

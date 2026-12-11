@@ -19,7 +19,7 @@ public sealed class ReviewCodeAsyncTests
         [new("main.cs", "class A { }", "csharp")];
 
     private static AiReviewService BuildService(params IReviewAgent[] agents)
-        => new(agents, Mock.Of<IChatClient>(), new ChatOptions(), NullLogger<AiReviewService>.Instance);
+        => new(agents, Mock.Of<IChatClient>(), new ChatOptions(), TestOllama.Options, NullLogger<AiReviewService>.Instance);
 
     private static ReviewerResult Success(params AiLineComment[] comments)
         => new(ReviewStatus.Success, [.. comments], "summary");

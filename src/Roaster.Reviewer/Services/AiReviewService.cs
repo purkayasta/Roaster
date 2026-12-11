@@ -8,6 +8,7 @@ using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Roaster.Reviewer.Abstractions;
 using Roaster.Reviewer.Models;
+using Roaster.Reviewer.Options;
 using Roaster.Reviewer.Prompts;
 
 namespace Roaster.Reviewer.Services;
@@ -16,6 +17,7 @@ public sealed class AiReviewService(
     IReadOnlyList<IReviewAgent> agents,
     IChatClient chat,
     ChatOptions replyOptions,
+    OllamaOptions ollama,
     ILogger<AiReviewService> logger) : IAiReviewService
 {
 
@@ -33,6 +35,7 @@ public sealed class AiReviewService(
         var summaries = new List<string>();
         var agentResults = new List<AgentReviewResult>();
         var anySucceeded = false;
+        AiServiceException? lastCallError = null;
 
         foreach (var agent in agents)
         {
@@ -41,7 +44,24 @@ public sealed class AiReviewService(
             var guide = LanguageGuide.ForAgent(agent.Name, languages);
             var message = guide.Length > 0 ? $"{userMessage}\n\n{guide}" : userMessage;
 
-            var result = await agent.ReviewAsync(message, ct);
+            ReviewerResult result;
+            try
+            {
+                result = await agent.ReviewAsync(message, ct);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                var error = AiServiceException.From(agent.Name, ex, ollama);
+
+                // A missing model or a bad request fails the same way for every agent, so stop now.
+                if (!error.IsTransient) throw error;
+
+                // The stack trace is logged once, by whoever gives up on the review.
+                logger.LogWarning("Agent {Agent} failed: {Error}", agent.Name, error.Message);
+                agentResults.Add(new AgentReviewResult(agent.Name, ReviewStatus.Failed, error.Message, 0));
+                lastCallError = error;
+                continue;
+            }
 
             // Record every agent's outcome (success or failure) so the Consumer can log
             // one event per agent with its own summary.
@@ -63,6 +83,9 @@ public sealed class AiReviewService(
 
         if (!anySucceeded)
         {
+            // At least one agent could not reach the AI: throw so the review is retried.
+            if (lastCallError is not null) throw lastCallError;
+
             logger.LogError("All {AgentCount} review agents failed to produce a parseable review", agents.Count);
             return new ReviewerResult(ReviewStatus.Failed, []) { AgentResults = agentResults };
         }
@@ -96,7 +119,15 @@ public sealed class AiReviewService(
             new(ChatRole.User, userMessage),
         ];
 
-        var response = await chat.GetResponseAsync(messages, replyOptions, ct);
+        ChatResponse response;
+        try
+        {
+            response = await chat.GetResponseAsync(messages, replyOptions, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            throw AiServiceException.From("Reply", ex, ollama);
+        }
         var reply = response.Text;
 
         logger.LogInformation("AI thread reply received, length {Length} chars", reply.Length);

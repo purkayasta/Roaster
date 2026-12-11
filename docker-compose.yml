@@ -63,7 +63,7 @@ services:
         Host=postgres;Database=roaster;Username=roaster;Password=${POSTGRES_PASSWORD:-changeme}
       RabbitMQ__Uri: "rabbitmq://guest:${RABBITMQ_PASSWORD:-guest}@rabbitmq"
       Ollama__Endpoint: "http://host.docker.internal:11434"
-      Ollama__ModelId: ${OLLAMA_MODEL:-qwen2.5-coder:7b-instruct-q4_K_M}
+      Ollama__ModelId: ${OLLAMA_MODEL:-qwen2.5-coder:3b}
     networks:
       - roaster-net
     depends_on:
@@ -84,6 +84,8 @@ services:
         Host=postgres;Database=roaster;Username=roaster;Password=${POSTGRES_PASSWORD:-changeme}
       RabbitMQ__Uri: "rabbitmq://guest:${RABBITMQ_PASSWORD:-guest}@rabbitmq"
       Cors__Origins__0: "http://localhost:5094"
+      Ollama__Endpoint: "http://host.docker.internal:11434"
+      Ollama__ModelId: ${OLLAMA_MODEL:-qwen2.5-coder:3b}
     networks:
       - roaster-net
     depends_on:

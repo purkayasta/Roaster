@@ -24,7 +24,12 @@ public static class ReviewerExtensions
         {
             var opts = sp.GetRequiredService<IOptions<OllamaOptions>>().Value;
             var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
-            IChatClient chat = new OllamaApiClient(new Uri(opts.Endpoint), opts.ModelId);
+            // OllamaErrorHandler keeps Ollama's error text, which OllamaSharp would drop.
+            var http = new HttpClient(new OllamaErrorHandler { InnerHandler = new HttpClientHandler() })
+            {
+                BaseAddress = new Uri(opts.Endpoint)
+            };
+            IChatClient chat = new OllamaApiClient(http, opts.ModelId);
             var agentLogger = loggerFactory.CreateLogger<ChatReviewAgent>();
 
             var chatOptions = new ChatOptions
@@ -41,7 +46,7 @@ public static class ReviewerExtensions
                 new ChatReviewAgent("Syntax", PromptLoader.Syntax, chat, chatOptions, agentLogger),
             ];
 
-            return new AiReviewService(agents, chat, chatOptions, loggerFactory.CreateLogger<AiReviewService>());
+            return new AiReviewService(agents, chat, chatOptions, opts, loggerFactory.CreateLogger<AiReviewService>());
         });
         return services;
     }

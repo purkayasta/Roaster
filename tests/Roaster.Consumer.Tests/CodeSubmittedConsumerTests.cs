@@ -248,4 +248,39 @@ public sealed class ReviewProcessorTests : IDisposable
 
         _db.Reviews.Single().Summary.Should().Be("fine\n\nThese reviewers failed, so their checks are missing: Security");
     }
+
+    [Fact]
+    public async Task PermanentAiError_FailsAtOnce_WithDetailsInTheEvent()
+    {
+        var sub = await SeedSubmission();
+        _ai.Setup(a => a.ReviewCodeAsync(It.IsAny<IReadOnlyList<CodeFileInput>>(), It.IsAny<CancellationToken>()))
+           .ThrowsAsync(new AiServiceException("Security failed: model not found", "Security", "m:1b",
+               "http://ollama:11434", 404, isTransient: false, new HttpRequestException("404")));
+        var msg = new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow);
+
+        await Assert.ThrowsAsync<AiServiceException>(() => _service.ProcessAsync(msg, isLastAttempt: false, CancellationToken.None));
+
+        (await _db.Submissions.FindAsync(sub.Id))!.Status.Should().Be(SubmissionStatus.Failed);
+        var metadata = _db.Events.Single(e => e.EventType == EventType.Failed).Metadata;
+        metadata.Should().Contain("\"error\":\"Security failed: model not found\"")
+            .And.Contain("\"caller\":\"Security\"")
+            .And.Contain("\"model\":\"m:1b\"")
+            .And.Contain("\"statusCode\":404")
+            .And.Contain("\"willRetry\":false");
+    }
+
+    [Fact]
+    public async Task TransientAiError_BeforeLastAttempt_StaysProcessing_AndSaysItWillRetry()
+    {
+        var sub = await SeedSubmission();
+        _ai.Setup(a => a.ReviewCodeAsync(It.IsAny<IReadOnlyList<CodeFileInput>>(), It.IsAny<CancellationToken>()))
+           .ThrowsAsync(new InvalidOperationException("ollama down"));
+        var msg = new SubmissionCreatedEvent(sub.Id, Guid.NewGuid(), DateTime.UtcNow);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ProcessAsync(msg, isLastAttempt: false, CancellationToken.None));
+
+        (await _db.Submissions.FindAsync(sub.Id))!.Status.Should().Be(SubmissionStatus.Processing);
+        _db.Events.Single(e => e.EventType == EventType.Failed).Metadata.Should()
+            .Contain("\"type\":\"InvalidOperationException\"").And.Contain("\"willRetry\":true");
+    }
 }

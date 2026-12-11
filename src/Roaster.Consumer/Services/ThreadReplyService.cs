@@ -18,7 +18,7 @@ public sealed class ThreadReplyService(
     IAiReviewService ai,
     ILogger<ThreadReplyService> logger)
 {
-    public async Task ProcessAsync(ReplyEvent msg, CancellationToken ct)
+    public async Task ProcessAsync(ReplyEvent msg, bool isLastAttempt, CancellationToken ct)
     {
         logger.LogInformation("Processing ReplyEvent for thread {ThreadId}, submission {SubmissionId}", msg.ThreadId, msg.SubmissionId);
 
@@ -51,7 +51,33 @@ public sealed class ThreadReplyService(
         logger.LogInformation("Calling AI for thread {ThreadId}, line {LineNumber}, {HistoryCount} prior messages",
             msg.ThreadId, msg.LineNumber, priorHistory.Count);
 
-        var aiReply = await ai.ReplyToThreadAsync(code, originalComment, priorHistory, userReply, ct);
+        string aiReply;
+        try
+        {
+            aiReply = await ai.ReplyToThreadAsync(code, originalComment, priorHistory, userReply, ct);
+        }
+        catch (Exception ex)
+        {
+            // A retry cannot fix some errors, like a missing model, so give up now.
+            var giveUp = isLastAttempt || ex is AiServiceException { IsTransient: false };
+
+            if (giveUp)
+                logger.LogError(ex, "AI reply failed for thread {ThreadId}, giving up: {Error}", msg.ThreadId, ex.Message);
+            else
+                logger.LogWarning("AI reply attempt failed for thread {ThreadId}, will retry: {Error}", msg.ThreadId, ex.Message);
+
+            db.Events.Add(new Event
+            {
+                SubmissionId = msg.SubmissionId,
+                SessionId = thread.Review.Submission.SessionId,
+                EventType = EventType.Failed,
+                CorrelationId = msg.CorrelationId,
+                Metadata = FailureMetadata.From(ex, willRetry: !giveUp, msg.ThreadId),
+                OccurredAt = DateTime.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+            throw;
+        }
 
         logger.LogInformation("AI reply received for thread {ThreadId}, length {Length} chars", msg.ThreadId, aiReply.Length);
 

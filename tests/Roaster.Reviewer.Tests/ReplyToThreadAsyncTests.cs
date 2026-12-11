@@ -26,7 +26,7 @@ public sealed class ReplyToThreadAsyncTests
                 (m, o, _) => (_messages, _options) = ([.. m], o))
             .ReturnsAsync(new ChatResponse(new ChatMessage(ChatRole.Assistant, "reply")));
 
-        return new AiReviewService([], mock.Object, replyOptions ?? new ChatOptions(), NullLogger<AiReviewService>.Instance);
+        return new AiReviewService([], mock.Object, replyOptions ?? new ChatOptions(), TestOllama.Options, NullLogger<AiReviewService>.Instance);
     }
 
     [Fact]

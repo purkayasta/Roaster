@@ -10,6 +10,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="MassTransit" Version="8.5.12" />
     <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.12" />
+    <PackageReference Include="Serilog.Expressions" Version="5.1.1" />
     <PackageReference Include="Serilog.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="Serilog.Settings.Configuration" Version="11.0.1" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.2" />

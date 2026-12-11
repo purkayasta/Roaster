@@ -41,9 +41,9 @@ flowchart LR
 **You need:** Docker and [Ollama](https://ollama.com/) (installed on your machine, not in Docker).
 
 ```bash
-# 1. Start Ollama and download the model (one time, about 4.7 GB)
+# 1. Start Ollama and download the model (one time, about 2 GB)
 ollama serve
-ollama pull qwen2.5-coder:7b-instruct-q4_K_M
+ollama pull qwen2.5-coder:3b
 
 # 2. In another terminal, start everything
 make up          # or `make up a=1` to watch the logs
@@ -58,7 +58,8 @@ Stop with `make down`.
 | App | http://localhost:5094 |
 | API | http://localhost:8080 |
 | API playground | http://localhost:8080/scalar/v1 |
-| Health | http://localhost:8080/health |
+| Health page | http://localhost:5094/health |
+| Health report (JSON) | http://localhost:8080/api/health |
 | RabbitMQ dashboard | http://localhost:15672 (`guest` / `guest`) |
 
 ## 🛠️ Local development
@@ -85,7 +86,7 @@ Set these in a `.env` file next to `docker-compose.yml`:
 
 | Variable | Default | What it is |
 |---|---|---|
-| `OLLAMA_MODEL` | `qwen2.5-coder:7b-instruct-q4_K_M` | AI model (pull it with Ollama first) |
+| `OLLAMA_MODEL` | `qwen2.5-coder:3b` | AI model (pull it with Ollama first) |
 | `POSTGRES_PASSWORD` | `changeme` | Database password |
 | `RABBITMQ_PASSWORD` | `guest` | Queue password |
 
@@ -102,7 +103,9 @@ Fine tuning for the Consumer (`appsettings.json`, or env vars like `Ollama__Temp
 
 | Symptom | Try this |
 |---|---|
+| Anything | Open the **Health** page. It checks the database, the queue, the Consumer and Ollama, and says what to fix |
 | Review stays on "Processing" | Is Ollama running? `curl http://localhost:11434/` |
+| Review failed with `model ... not found` | Ollama does not have the model. Run `ollama pull qwen2.5-coder:3b`, or set `OLLAMA_MODEL` to a model from `ollama list` |
 | Review failed | Open the **Events** page and read the error. Is the model pulled? `ollama list` |
 | Start from zero | `docker compose down -v` (deletes all your data) |
 

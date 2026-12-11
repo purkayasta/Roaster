@@ -15,7 +15,7 @@ Everything is .NET 11. The only part that is not .NET is the AI model, which run
 | Queue | RabbitMQ 4, MassTransit 8.5 | An AI review takes minutes, so it runs in the background |
 | Database | PostgreSQL 17, EF Core 11 (Npgsql), DbUp 7 | JSONB columns for files and comments. DbUp runs the SQL scripts |
 | AI | Ollama, OllamaSharp 5.5, Microsoft.Extensions.AI | The model runs locally and can use your GPU. `IChatClient` keeps the code free of Ollama details |
-| Default model | `qwen2.5-coder:7b-instruct-q4_K_M` | A small coding model that fits on a laptop |
+| Default model | `qwen2.5-coder:3b` | A small coding model that fits on a laptop |
 | Logging | Serilog to the console | Structured logs with `CorrelationId` on every line |
 | Tests | xUnit, Moq, FluentAssertions, EF Core SQLite in memory | Tests need no real database or broker |
 | Containers | Docker Compose, alpine images, nginx for the frontend | One command starts the whole stack |
@@ -45,11 +45,12 @@ ASP.NET Core`"]
     CON -- "uses" --> REV[Reviewer library]
     REV -- "HTTP" --> OL["`Ollama
 local AI model`"]
+    API -. "health check only" .-> OL
 ```
 
 Two rules hold the design together:
 
-1. **The API never talks to the AI.** Only the Consumer does. So a slow or broken model never makes a web request hang.
+1. **The API never asks the AI for anything.** Only the Consumer does. So a slow or broken model never makes a web request hang. The API only asks Ollama which models are pulled, for the [health report](#health-checks), and gives up after 5 seconds.
 2. **The API and the Consumer never call each other.** They share the database and pass messages through RabbitMQ. Either one can restart without the other noticing.
 
 ### The parts
@@ -219,25 +220,39 @@ RabbitMQ holds jobs until the Consumer is ready. We use it through **MassTransit
 
 | Queue | Message | Fields | Speed | Retries |
 |---|---|---|---|---|
-| `code-submitted` | `SubmissionCreatedEvent` | `SubmissionId`, `CorrelationId`, `SubmittedAt` | One at a time | 3, with growing waits (10 s to 120 s) |
-| `user-thread-reply` | `ReplyEvent` | `ThreadId`, `SubmissionId`, `LineNumber`, `CorrelationId`, `SubmittedAt` | MassTransit default | 3, after 3 s, 10 s, 30 s |
+| `code-submitted` | `SubmissionCreatedEvent` | `SubmissionId`, `CorrelationId`, `SubmittedAt` | One at a time | 3, with growing waits (10 s to 120 s). None for errors a retry cannot fix |
+| `user-thread-reply` | `ReplyEvent` | `ThreadId`, `SubmissionId`, `LineNumber`, `CorrelationId`, `SubmittedAt` | MassTransit default | 3, after 3 s, 10 s, 30 s. None for errors a retry cannot fix |
 
 Reviews run **one at a time**, because a local model can only do one heavy job well. Other jobs wait in the queue. If the Consumer is off, messages stay in the queue and run when it comes back.
 
-```csharp title="src/Roaster.Consumer/Program.cs" linenums="39" hl_lines="3 4"
+```csharp title="src/Roaster.Consumer/Program.cs" linenums="51" hl_lines="3 4 12"
         cfg.ReceiveEndpoint("code-submitted", e =>
         {
             e.PrefetchCount = 1;
             e.ConcurrentMessageLimit = 1;
-            e.UseMessageRetry(r => r.Exponential(ReviewProcessor.RetryLimit,
-                TimeSpan.FromSeconds(10),
-                TimeSpan.FromSeconds(120),
-                TimeSpan.FromSeconds(10)));
+            e.UseMessageRetry(r =>
+            {
+                r.Exponential(ReviewProcessor.RetryLimit,
+                    TimeSpan.FromSeconds(10),
+                    TimeSpan.FromSeconds(120),
+                    TimeSpan.FromSeconds(10));
+                // A missing model or a bad request fails the same way every time.
+                r.Ignore<AiServiceException>(ex => !ex.IsTransient);
+            });
             e.ConfigureConsumer<ReviewProcessor>(ctx);
         });
 ```
 
-[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Consumer/Program.cs#L39-L48)
+[View on GitHub](https://github.com/purkayasta/Roaster/blob/main/src/Roaster.Consumer/Program.cs#L51-L65)
+
+**Which errors are retried?** Every failed AI call becomes an `AiServiceException`. It says which agent called, the model, the Ollama address and Ollama's own error text. Its `IsTransient` flag decides what happens next:
+
+| Error | `IsTransient` | What happens |
+|---|---|---|
+| Ollama cannot be reached, a timeout, a `5xx`, `408` or `429` | yes | Retried |
+| `404`: the model is not pulled | no | Fails at once. The message says `Run: ollama pull <model>` |
+| Any other `4xx` | no | Fails at once |
+| Anything that is not an AI call error | (not an `AiServiceException`) | Retried |
 
 The two message handlers are `ReviewProcessor` (reviews) and `ReplyProcessor` (replies), in `src/Roaster.Consumer/Processors/`. They only set up logging and hand the work to `CodeReviewService` and `ThreadReplyService`.
 
@@ -247,12 +262,14 @@ The two message handlers are `ReviewProcessor` (reviews) and `ReplyProcessor` (r
 |---|---|---|
 | RabbitMQ is down while you submit | API waits 10 s, then marks the submission `Failed` | An error. You can submit again |
 | Ollama is down | Consumer retries 3 times, then marks `Failed` | "Processing", then "review failed" |
+| The model is not pulled | Ollama answers `404`. No retry: marked `Failed` at once | "review failed". The `Failed` event says `model ... not found. Run: ollama pull ...` |
+| One agent cannot reach Ollama, the others can | The review is saved without that agent | A note in the summary names the missing checks |
 | All 3 agents send text that is not valid JSON | Marked `Failed` right away, no retry | Review failed |
 | Only 1 or 2 agents fail | Review is saved without them | A note in the summary names the missing checks |
 | Consumer crashes in the middle | RabbitMQ delivers the message again | The review just takes longer |
-| AI reply keeps failing | After 3 retries the message moves to `user-thread-reply_error` | No answer. The browser stops waiting after 5 minutes |
+| AI reply keeps failing | Each try writes a `Failed` event. After 3 retries (or at once, if a retry cannot help) the message moves to `user-thread-reply_error` | No answer. The browser stops waiting after 5 minutes |
 
-Every failed review attempt writes a `Failed` event with the error text. When something breaks, check the **Events** page first.
+Every failed review attempt writes a `Failed` event with the error text. When something breaks, check the **Health** page first, then the **Events** page.
 
 ## Logging and events
 
@@ -261,6 +278,16 @@ There are two kinds of record. **Logs** are for watching the system while it run
 ### Logs
 
 The API and the Consumer both log with **Serilog** to the console. Log levels come from the `Serilog` section in `appsettings.json`. The default is `Information`, and `Microsoft` and `System` are set to `Warning`.
+
+A log line looks like this. The `sub` and `corr` parts only show when they are set:
+
+```text
+[10:42:07 WRN] [sub 42] [corr 0198f0a2-7c1e-7b3a-9f10-2a6d5c8e4b11] Review attempt failed for submission 42, will retry: ...
+```
+
+The format is the `LogTemplate` in each `Program.cs`. It uses **Serilog.Expressions**. `Enrich.FromLogContext()` is what puts `SubmissionId` and `CorrelationId` on the line.
+
+A failed attempt that will be retried logs **one line**. The full stack trace is logged once, when the Consumer gives up. MassTransit also logs its own retry and fault lines.
 
 Every log line carries a `CorrelationId`, so you can pull out the lines for one request or one review:
 
@@ -309,13 +336,38 @@ The `Events` table is the timeline of every submission. You can read it in the a
 | `ProcessingStarted` | 20 | Consumer | The Consumer picked the job up |
 | `AgentCompleted` | 70 | Consumer | One agent finished. `Metadata` has its name, status, summary and comment count |
 | `ReviewCompleted` | 30 | Consumer | The review was saved |
-| `Failed` | 40 | Consumer | An attempt failed. `Metadata` has the error |
+| `Failed` | 40 | Consumer | A review or reply attempt failed. `Metadata` has the details (see below) |
 | `UserReplied` | 50 | API | You replied to a comment |
 | `AiReplied` | 60 | Consumer | The AI replied |
 
 Each event row also has the `SessionId`, the `CorrelationId` and a `Metadata` JSON column for extra details.
 
 A healthy review writes: `Submitted` → `ProcessingStarted` → three `AgentCompleted` → `ReviewCompleted`. A retried review shows one or more `Failed` events in the middle.
+
+A `Failed` event's `Metadata` looks like this:
+
+```json
+{
+  "error": "Security failed calling Ollama at http://host.docker.internal:11434 with model qwen2.5-coder:3b: Ollama returned 404 Not Found: model 'qwen2.5-coder:3b' not found. The model is probably not pulled. Run: ollama pull qwen2.5-coder:3b",
+  "type": "HttpRequestException",
+  "caller": "Security",
+  "model": "qwen2.5-coder:3b",
+  "endpoint": "http://host.docker.internal:11434",
+  "statusCode": 404,
+  "willRetry": false
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `error` | What went wrong, in words |
+| `type` | The original exception type |
+| `caller` | `Security`, `Bug`, `Syntax` or `Reply`. Only for AI call errors |
+| `model`, `endpoint`, `statusCode` | The Ollama call that failed. Only for AI call errors. `statusCode` is missing when Ollama could not be reached |
+| `willRetry` | `true` if the Consumer will try again |
+| `threadId` | Only for reply errors |
+
+Empty fields are left out.
 
 ### Metrics
 
@@ -329,6 +381,31 @@ Each review gets one `ReviewMetrics` row. It tells you where the time went:
 | `TotalDurationMs` | Submit to saved, end to end |
 | `CommentCount` | Comments after merging |
 | `CodeLengthChars` | Total characters in all files |
+
+### Health checks
+
+The API runs four checks. The editor's **Health** page shows them.
+
+```mermaid
+flowchart LR
+    HP[Health page] -- "GET /api/health" --> API[API]
+    DK[Docker] -- "GET /health" --> API
+    API -- "postgres" --> PG[(PostgreSQL)]
+    API -- "rabbitmq" --> MQ[[RabbitMQ]]
+    API -- "consumer: anyone on the queues?" --> MQ
+    API -- "ollama: GET /api/tags" --> OL[Ollama]
+```
+
+| Check | How it works |
+|---|---|
+| `postgres` | Opens a connection |
+| `rabbitmq` | Opens a connection |
+| `consumer` | Asks RabbitMQ how many listeners `code-submitted` and `user-thread-reply` have. Zero means the Consumer is not running |
+| `ollama` | Lists the pulled models and looks for `Ollama:ModelId` |
+
+`/health` runs only `postgres` and `rabbitmq` (tag `core`). Docker uses it, so a missing model does not mark the API container as broken. `/api/health` runs all four.
+
+The code is in `src/Roaster.Api/Health/`.
 
 ## AI review
 
@@ -491,7 +568,7 @@ Set these in the Consumer's `appsettings.json`, or as environment variables like
 | Key | Default | What it does |
 |---|---|---|
 | `Ollama:Endpoint` | `http://localhost:11434` | Where Ollama runs |
-| `Ollama:ModelId` | `qwen2.5-coder:7b-instruct-q4_K_M` | Which model to use. Pull it with `ollama pull` first |
+| `Ollama:ModelId` | `qwen2.5-coder:3b` | Which model to use. Pull it with `ollama pull` first |
 | `Ollama:Temperature` | `0.2` | Low keeps findings grounded. Higher makes it more creative and less accurate |
 | `Ollama:ContextLength` | `8192` | How many tokens the model can read at once. Ollama silently cuts what does not fit |
 | `Ollama:MaxOutputTokens` | not set | Limit on the answer length. Left empty so the JSON is not cut off |
@@ -595,6 +672,7 @@ Blazor WebAssembly: C# that runs inside your browser. The UI uses **MudBlazor**.
 | Dashboard | `/` | All sessions. Create, open, delete |
 | Session | `/session/{id}` | Code editor, review comments, chat |
 | Events | `/events` | The event log. The "Live" switch refreshes every 5 s |
+| Health | `/health` | Is each part working? Press **Refresh** to check again |
 
 ```mermaid
 flowchart TD
@@ -607,6 +685,7 @@ editor, file tabs, submit, polling`"]
     CODE --> COM["`Comment
 one comment and its chat`"]
     E[Events.razor] --> JV[JsonViewer]
+    H[Health.razor]
 
     I -. uses .-> SS[SessionService]
     S -. uses .-> SS
@@ -614,6 +693,7 @@ one comment and its chat`"]
     CODE -. uses .-> RS[ReviewService]
     COM -. uses .-> RS
     E -. uses .-> ES[EventService]
+    H -. uses .-> HS[HealthService]
 ```
 
 - Each service is a small typed `HttpClient`. They all return `ApiResponse<T>`, so pages handle errors the same way.
@@ -649,6 +729,7 @@ runs once`"]
     CON --> PG
     CON --> MQ
     CON -- "host.docker.internal" --> OL
+    API -. "health check" .-> OL
     MIG --> PG
 ```
 
@@ -675,6 +756,8 @@ Things the system does **not** do today:
 | Add a fourth AI agent | `src/Roaster.Reviewer/ReviewerExtensions.cs` |
 | An API endpoint | `src/Roaster.Api/Endpoints/` (route) and `Services/` (logic) |
 | Retries or queue speed | `src/Roaster.Consumer/Program.cs` |
+| Which AI errors are retried | `src/Roaster.Reviewer/Models/AiServiceException.cs` |
 | How a review is saved | `src/Roaster.Consumer/Services/CodeReviewService.cs` |
 | The database | `src/Roaster.Migration/Scripts/` and `src/Roaster.Data/` |
 | The editor screen | `src/Roaster.Editor/Components/Code.razor` |
+| A health check | `src/Roaster.Api/Health/` and `src/Roaster.Api/Program.cs` |

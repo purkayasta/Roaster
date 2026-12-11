@@ -32,6 +32,9 @@ builder.Services.AddHttpClient<ReviewService>(client =>
 builder.Services.AddHttpClient<EventService>(client =>
     client.BaseAddress = new Uri(apiOptions.BaseUrl));
 
+builder.Services.AddHttpClient<HealthService>(client =>
+    client.BaseAddress = new Uri(apiOptions.BaseUrl));
+
 builder.Services.AddMudServices();
 
 await builder.Build().RunAsync();

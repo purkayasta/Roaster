@@ -157,4 +157,24 @@ public sealed class ReplyProcessorTests : IDisposable
         capturedHistory![1].Role.Should().Be("assistant");
         capturedHistory![1].Content.Should().Be("ai reply 1");
     }
+
+    [Fact]
+    public async Task AiReplyFails_WritesFailedEventWithThreadId_AndRethrows()
+    {
+        var (sub, _, thread) = await SeedThread([new ThreadReply { Content = "why?", IsAiReply = false, CreatedAt = DateTime.UtcNow }]);
+        _ai.Setup(a => a.ReplyToThreadAsync(
+                It.IsAny<string>(), It.IsAny<string>(),
+                It.IsAny<IList<AiChatMessage>>(), It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AiServiceException("Reply failed: model not found", "Reply", "m:1b",
+                "http://ollama:11434", 404, isTransient: false, new HttpRequestException("404")));
+
+        var ctx = FakeConsumeContext.For(new ReplyEvent(thread.Id, sub.Id, 5, Guid.NewGuid(), DateTime.UtcNow));
+
+        await Assert.ThrowsAsync<AiServiceException>(() => _consumer.Consume(ctx));
+
+        _db.ThreadReplies.Should().NotContain(r => r.IsAiReply);
+        _db.Events.Single(e => e.EventType == EventType.Failed).Metadata.Should()
+            .Contain($"\"threadId\":{thread.Id}").And.Contain("\"willRetry\":false");
+    }
 }

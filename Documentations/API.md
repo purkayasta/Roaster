@@ -39,7 +39,8 @@ You can send an `X-Correlation-Id` header (a GUID). The API puts it in its logs 
 | `GET` | [`/api/threads/{threadId}/replies`](#9-get-the-conversation) | Read a thread |
 | `PATCH` | [`/api/submissions/{subId}/reviews/{revId}/lines/{line}/resolve`](#10-resolve-a-comment) | Mark a comment as done |
 | `GET` | [`/api/events`](#11-read-the-event-log) | Read the history of what happened |
-| `GET` | [`/health`](#12-health-check) | Is the API healthy? |
+| `GET` | [`/health`](#12-health-check) | Can the API serve requests? (for Docker) |
+| `GET` | [`/api/health`](#13-health-report) | Is every part of the system working? |
 
 ## The normal order of calls
 
@@ -350,7 +351,7 @@ No body. Works even if nobody replied yet.
     "occurredAt": "2026-01-15T10:02:30Z",
     "language": "csharp",
     "metadata": null,
-    "modelId": "qwen2.5-coder:7b-instruct-q4_K_M",
+    "modelId": "qwen2.5-coder:3b",
     "queueWaitMs": 120,
     "reviewDurationMs": 85000,
     "totalDurationMs": 85200
@@ -364,7 +365,7 @@ No body. Works even if nobody replied yet.
 | `ProcessingStarted` | Consumer | Review began |
 | `AgentCompleted` | Consumer | One AI reviewer finished. `metadata` has its name, status, summary and comment count |
 | `ReviewCompleted` | Consumer | Review saved. Only this type has the model and timing fields |
-| `Failed` | Consumer | An attempt failed. `metadata` has the error |
+| `Failed` | Consumer | A review or reply attempt failed. `metadata` has `error`, `type`, `willRetry`, and for AI errors `caller`, `model`, `endpoint`, `statusCode`. See [System design](SYSTEM-DESIGN.md#events) |
 | `UserReplied` | API | You replied to a comment |
 | `AiReplied` | Consumer | The AI replied |
 
@@ -378,12 +379,47 @@ No body. Works even if nobody replied yet.
 
 `GET /health`
 
+Docker uses this to know if the API container is fine.
+
 | Response | Meaning |
 |---|---|
 | `200 Healthy` | PostgreSQL and RabbitMQ are reachable |
 | `503 Unhealthy` | One of them is down |
 
-It does **not** check Ollama.
+It does **not** check Ollama or the Consumer. A missing AI model should not make Docker think the API is broken. Use the health report for that.
+
+### 13. Health report
+
+`GET /api/health`
+
+Checks every part of the system and says what is wrong. The **Health** page in the editor shows this.
+
+Always **200**. The overall result is in `status`.
+
+```json
+{
+  "status": "Unhealthy",
+  "checkedAt": "2026-12-11T10:00:00Z",
+  "totalDurationMs": 42.5,
+  "checks": [
+    { "name": "postgres", "status": "Healthy", "description": null, "durationMs": 8.1 },
+    { "name": "rabbitmq", "status": "Healthy", "description": null, "durationMs": 12.4 },
+    { "name": "consumer", "status": "Healthy", "description": "Listening on code-submitted, user-thread-reply.", "durationMs": 20.3 },
+    { "name": "ollama", "status": "Unhealthy", "description": "Model qwen2.5-coder:3b is not pulled. Run: ollama pull qwen2.5-coder:3b", "durationMs": 6.2 }
+  ]
+}
+```
+
+| Check | Healthy when |
+|---|---|
+| `postgres` | The database answers |
+| `rabbitmq` | The queue answers |
+| `consumer` | Someone is listening on the `code-submitted` and `user-thread-reply` queues |
+| `ollama` | Ollama answers **and** the model in `Ollama:ModelId` is pulled |
+
+`status` is `Healthy` only if every check is `Healthy`. Each check gives up after 5 seconds.
+
+> **Good to know** The API reads `Ollama:Endpoint` and `Ollama:ModelId` only for this check. Keep them the same as the Consumer's, or the report checks the wrong model.
 
 ## Try it with curl
 
